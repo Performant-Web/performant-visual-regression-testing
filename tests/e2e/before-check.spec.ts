@@ -31,6 +31,17 @@ function beforeHash(): string {
 	return wpCli( `eval 'global $wpdb; echo md5( wp_json_encode( $wpdb->get_results( "SELECT * FROM " . ${ NS }\\Lifecycle::table() . " WHERE kind = \\"before\\" ORDER BY id" ) ) );'` ).trim();
 }
 
+/** The `skip` lists of a page's `before` rows, as JSON strings. */
+function skipLists( path: string ): string[] {
+	const out = wpCli(
+		`eval 'global $wpdb; foreach ( ${ NS }\\Pages::all() as $p ) { if ( wp_parse_url( $p["url"], PHP_URL_PATH ) === "${ path }" ) { foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT skip FROM " . ${ NS }\\Lifecycle::table() . " WHERE kind = \\"before\\" AND page_id = %d ORDER BY id", $p["id"] ) ) as $s ) { echo "SKIP " . $s . "\\n"; } } }'`
+	);
+	return out
+		.split( '\n' )
+		.filter( ( line ) => line.startsWith( 'SKIP ' ) )
+		.map( ( line ) => line.slice( 5 ).trim() );
+}
+
 function countKind( kind: string ): number {
 	return Number( wpCli( `eval 'global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM " . ${ NS }\\Lifecycle::table() . " WHERE kind = \\"${ kind }\\"" );'` ).trim() );
 }
@@ -54,7 +65,7 @@ test.describe( 'Before run', () => {
 		lab( 'off' );
 	} );
 
-	test( 'takes the Before of two pages in both widths, one pass', async ( { page } ) => {
+	test( 'takes the Before of two pages in both widths, two passes', async ( { page } ) => {
 		watch( [ '/lab-stable/', '/lab-shaky/' ] );
 		const requests = log( page );
 		await page.goto( OUR_SCREEN as string );
@@ -64,9 +75,11 @@ test.describe( 'Before run', () => {
 
 		const lab_ = requests.filter( ( r ) => /\/lab-(stable|shaky)\//.test( r.url ) );
 		expect( lab_.filter( ( r ) => r.type === 'fetch' ) ).toHaveLength( 2 );
-		expect( lab_.filter( ( r ) => r.type === 'document' && r.url.includes( 'perfvrt_capture' ) ) ).toHaveLength( 4 );
+		expect( lab_.filter( ( r ) => r.type === 'document' && r.url.includes( 'perfvrt_capture' ) ) ).toHaveLength( 8 );
 		expect( beforeRows().sort() ).toEqual( [ '/lab-shaky/ desktop ok', '/lab-shaky/ phone ok', '/lab-stable/ desktop ok', '/lab-stable/ phone ok' ].sort() );
 		await expect( page.locator( '.perfvrt-pages' ).getByText( /Before taken/ ) ).toHaveCount( 2 );
+		expect( skipLists( '/lab-shaky/' ) ).toEqual( [ '["@page","main#content[1]>div#clock[1]","main#content[1]>div.promo[1]"]', '["@page","main#content[1]>div#clock[1]","main#content[1]>div.promo[1]"]' ] );
+		expect( skipLists( '/lab-stable/' ) ).toEqual( [ '[]', '[]' ] );
 	} );
 
 	test( 'stores what each page answers, and never leaves the site or the screen', async ( { page } ) => {
@@ -119,7 +132,7 @@ test.describe( 'Before run', () => {
 
 		let shaky = 0;
 		await page.route( /lab-shaky.*perfvrt_capture/, async ( route ) => {
-			if ( route.request().resourceType() === 'document' && ++shaky === 2 ) {
+			if ( route.request().resourceType() === 'document' && ++shaky === 4 ) {
 				await new Promise( ( resolve ) => setTimeout( resolve, 5000 ) );
 			}
 			await route.continue().catch( () => undefined );

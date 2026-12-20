@@ -111,6 +111,9 @@ final class Runs {
 		if ( ! in_array( $state, CaptureStore::STATES, true ) || ( 'ok' === $state ) !== ( null !== $capture ) ) {
 			return self::bad_capture( 'The state and the capture do not agree.' );
 		}
+		if ( 2 === $pass ) {
+			return self::save_pass_two( $run, $page, $width, $state, $status, $capture );
+		}
 		$row = array(
 			'page_id'     => $page,
 			'width'       => $width,
@@ -131,6 +134,68 @@ final class Runs {
 		if ( is_wp_error( $stored ) ) {
 			return $stored;
 		}
+		unset( $run['saved'][ "{$page}:{$width}:2" ] );
+		return self::mark_saved( $run, $page, $width, $pass );
+	}
+
+	/**
+	 * Pass 2: find the parts that change by themselves, or mark the item as not sound (F4 step 4).
+	 *
+	 * @param array<string, mixed> $run     The run.
+	 * @param int                  $page    Page id.
+	 * @param string               $width   Width.
+	 * @param string               $state   Pass 2's state.
+	 * @param int|null             $status  HTTP status.
+	 * @param string|null          $capture Pass 2's capture, for `ok`.
+	 * @return true|WP_Error
+	 */
+	private static function save_pass_two( array $run, int $page, string $width, string $state, ?int $status, ?string $capture ) {
+		$row = CaptureStore::get( $page, $width, 'before_new' );
+		if ( null === $row || $row['run_id'] !== $run['id'] || 'ok' !== $row['state'] || empty( $run['saved'][ "{$page}:{$width}:1" ] ) ) {
+			return self::bad_capture( 'Pass 2 needs a pass 1 that loaded.' );
+		}
+		$new = array(
+			'page_id'     => $page,
+			'width'       => $width,
+			'kind'        => 'before_new',
+			'run_id'      => $run['id'],
+			'state'       => $state,
+			'http_status' => in_array( $state, array( 'http_error', 'rejected' ), true ) ? $status : null,
+		);
+		if ( 'ok' === $state ) {
+			$checked = CaptureSchema::check( (string) $capture );
+			if ( is_wp_error( $checked ) ) {
+				return $checked;
+			}
+			$first = json_decode( (string) $row['data'], true );
+			$found = Stability::skip( is_array( $first ) ? $first : array(), $checked, Comparer::tolerance() );
+			$new   = array_merge(
+				$new,
+				array(
+					'data'    => $row['data'],
+					'parts'   => (int) $row['parts'],
+					'skip'    => wp_json_encode( $found['skip'] ),
+					'skipped' => $found['skipped'],
+				)
+			);
+		}
+		$stored = CaptureStore::put_staged( $new );
+		if ( is_wp_error( $stored ) ) {
+			return $stored;
+		}
+		return self::mark_saved( $run, $page, $width, 2 );
+	}
+
+	/**
+	 * Remember that a pass was saved, and keep the run alive.
+	 *
+	 * @param array<string, mixed> $run   The run.
+	 * @param int                  $page  Page id.
+	 * @param string               $width Width.
+	 * @param int                  $pass  The pass.
+	 * @return true
+	 */
+	private static function mark_saved( array $run, int $page, string $width, int $pass ): bool {
 		$run['saved'][ "{$page}:{$width}:{$pass}" ] = true;
 		$run['last']                                = time();
 		self::store( $run );
@@ -148,21 +213,14 @@ final class Runs {
 		if ( is_wp_error( $run ) ) {
 			return $run;
 		}
-		$missing = array();
-		foreach ( $run['items'] as $item ) {
-			for ( $pass = 1; $pass <= (int) $item['passes']; $pass++ ) {
-				if ( empty( $run['saved'][ "{$item['page']}:{$item['width']}:{$pass}" ] ) ) {
-					$missing[ "{$item['page']}:{$item['width']}" ] = true;
-				}
-			}
-		}
+		$missing = self::missing( $run );
 		if ( array() !== $missing ) {
 			return new WP_Error(
 				'perfvrt_incomplete',
 				sprintf( 'Some pages were not captured yet: %d.', count( $missing ) ),
 				array(
 					'status'  => 409,
-					'missing' => array_keys( $missing ),
+					'missing' => $missing,
 				)
 			);
 		}
@@ -181,6 +239,34 @@ final class Runs {
 		$state['last_before'] = time();
 		update_option( 'perfvrt_state', $state, false );
 		return $summary;
+	}
+
+	/**
+	 * What a run still lacks, as "<page>:<width>:<pass>"; pass 2 is only due where pass 1 was `ok`.
+	 *
+	 * @param array<string, mixed> $run The run.
+	 * @return array<int, string>
+	 */
+	private static function missing( array $run ): array {
+		$states = array();
+		foreach ( CaptureStore::rows(
+			array(
+				'run_id' => $run['id'],
+				'kind'   => 'before_new',
+			)
+		) as $row ) {
+			$states[ "{$row['page_id']}:{$row['width']}" ] = $row['state'];
+		}
+		$missing = array();
+		foreach ( $run['items'] as $item ) {
+			$key = "{$item['page']}:{$item['width']}";
+			if ( empty( $run['saved'][ "{$key}:1" ] ) ) {
+				$missing[] = "{$key}:1";
+			} elseif ( (int) $item['passes'] > 1 && 'ok' === ( $states[ $key ] ?? '' ) && empty( $run['saved'][ "{$key}:2" ] ) ) {
+				$missing[] = "{$key}:2";
+			}
+		}
+		return $missing;
 	}
 
 	/**
@@ -287,7 +373,7 @@ final class Runs {
 					'width'  => $width,
 					'px'     => $px,
 					'url'    => add_query_arg( 'perfvrt_capture', $run_id, (string) $page['url'] ),
-					'passes' => 1,
+					'passes' => 2,
 				);
 			}
 		}
