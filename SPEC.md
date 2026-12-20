@@ -362,6 +362,7 @@ WP-CLI (a person at the shell counts as the owner). There is no command that run
 - `wp performant-vrt pages add <url>` and `wp performant-vrt pages remove <id>`: F1's rules and messages.
 - `wp performant-vrt results [--format=table|json|csv]`: columns `page_id`, `url`, `width`, `result`, `differences`, `checked`.
 - `wp performant-vrt status`: the status header's colour word and text, then "Checks run from the dashboard, in a browser."
+- With nothing to list, `table` prints the plain line ("No pages are watched." / "No check yet."); `json` prints `[]`; `csv` prints the header row only.
 - Exit codes: 0 when the command finished, whatever the results are; 1 when it stopped on an error (the table is missing, a write failed); 2 for a value we check and refuse (an address F1 refuses, the cap, an unknown id, an unknown `--format`); WP-CLI's own argument errors exit 1 before our code runs.
 
 - [ ] Given a subscriber or a logged-out request, then the screen and every REST route answer 403 or 401.
