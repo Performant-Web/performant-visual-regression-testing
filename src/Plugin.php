@@ -32,6 +32,7 @@ final class Plugin {
 		CaptureMode::register();
 		Rest::register();
 		Admin\Screen::register();
+		Cli::register();
 
 		/**
 		 * Fires once the plugin has booted.
