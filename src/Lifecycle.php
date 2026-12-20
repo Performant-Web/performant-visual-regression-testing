@@ -58,6 +58,13 @@ final class Lifecycle {
 	}
 
 	/**
+	 * Deactivation hook: an active run is cancelled; the Before stays (SPEC §14).
+	 */
+	public static function deactivate(): void {
+		Runs::cancel();
+	}
+
+	/**
 	 * Set the current site up when it has no schema version. Idempotent.
 	 */
 	public static function ensure_site(): void {
