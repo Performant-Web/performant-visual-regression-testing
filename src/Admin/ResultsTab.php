@@ -17,10 +17,37 @@ use Performant\VisualRegression\Status;
 final class ResultsTab {
 
 	/**
+	 * The summary read for this request. The screen is read-only, so it cannot go stale within one request;
+	 * reading it once keeps the list query to one per render.
+	 *
+	 * @var array{rows: list<array<string, mixed>>, counts: array<string, int>, updates: array<string, mixed>}|null
+	 */
+	private static ?array $summary = null;
+
+	/**
+	 * The summary, read once per request.
+	 *
+	 * @return array{rows: list<array<string, mixed>>, counts: array<string, int>, updates: array<string, mixed>}
+	 */
+	private static function summary(): array {
+		if ( null === self::$summary ) {
+			self::$summary = Results::summary();
+		}
+		return self::$summary;
+	}
+
+	/**
+	 * Forget the summary read so far (tests render more than once per process).
+	 */
+	public static function reset(): void {
+		self::$summary = null;
+	}
+
+	/**
 	 * Whether a check has been stored (the default tab is Results then).
 	 */
 	public static function has_check(): bool {
-		return self::any_check( Results::summary()['rows'] );
+		return self::any_check( self::summary()['rows'] );
 	}
 
 	/**
@@ -56,7 +83,7 @@ final class ResultsTab {
 	 * Print the tab.
 	 */
 	public static function render(): void {
-		$summary = Results::summary();
+		$summary = self::summary();
 		if ( ! self::any_check( $summary['rows'] ) ) {
 			$text = Results::has_before()
 				? __( 'No check yet. Run your updates, then press Check now.', 'performant-visual-regression-testing' )
