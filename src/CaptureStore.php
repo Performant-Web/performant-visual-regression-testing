@@ -223,6 +223,41 @@ final class CaptureStore {
 	}
 
 	/**
+	 * Make each given page and width's check the new Before: the Before row takes the check's data, date, run
+	 * and part count byte for byte (its state, skip list and skipped count stay), and the check row becomes
+	 * `same` with no differences. One transaction; a failure rolls back and the old Before stays.
+	 *
+	 * @param array<int, string[]> $pairs Page id → widths to accept.
+	 * @return true|WP_Error
+	 */
+	public static function accept( array $pairs ) {
+		global $wpdb;
+
+		$table = '`' . Lifecycle::table() . '`';
+		$any   = array();
+		foreach ( $pairs as $page => $widths ) {
+			$in    = implode( ',', array_map( array( self::class, 'literal' ), array_values( array_intersect( self::WIDTHS, $widths ) ) ) );
+			$any[] = '(b.page_id = ' . (int) $page . " AND b.width IN ({$in}))";
+		}
+		if ( array() === $any ) {
+			return true;
+		}
+		$steps = array(
+			'START TRANSACTION',
+			"UPDATE {$table} b JOIN {$table} c ON c.page_id = b.page_id AND c.width = b.width AND c.kind = 'check' SET b.data = c.data, b.taken = c.taken, b.run_id = c.run_id, b.parts = c.parts, c.result = 'same', c.diff = '[]', c.diff_count = 0 WHERE b.kind = 'before' AND (" . implode( ' OR ', $any ) . ')',
+			'COMMIT',
+		);
+		foreach ( $steps as $query ) {
+			if ( false === $wpdb->query( $query ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our own table; ids are cast, strings escaped.
+				$error = self::db_error();
+				$wpdb->query( 'ROLLBACK' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				return $error;
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * The distinct run ids of all rows.
 	 *
 	 * @return string[]

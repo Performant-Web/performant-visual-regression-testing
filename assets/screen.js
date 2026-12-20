@@ -35,6 +35,34 @@
 		} ).then( reload, failed );
 	}
 
+	function accept( button ) {
+		var which = button.getAttribute( 'data-perfvrt-accept' );
+		apiFetch( { path: base + '/results/accept', method: 'POST', data: { pages: 'all' === which ? 'all' : [ parseInt( which, 10 ) ] } } ).then( function ( answer ) {
+			if ( answer.message ) {
+				window.sessionStorage.setItem( 'perfvrtNotice', answer.message );
+			}
+			reload();
+		}, failed );
+	}
+
+	function showNotice() {
+		var message = window.sessionStorage.getItem( 'perfvrtNotice' );
+		var wrap = document.querySelector( '.wrap' );
+		if ( ! message || ! wrap ) {
+			return;
+		}
+		window.sessionStorage.removeItem( 'perfvrtNotice' );
+		var notice = document.createElement( 'div' );
+		var text = document.createElement( 'p' );
+		notice.className = 'notice inline';
+		text.textContent = message;
+		notice.appendChild( text );
+		var heading = wrap.querySelector( 'h1' );
+		wrap.insertBefore( notice, heading ? heading.nextSibling : wrap.firstChild );
+	}
+
+	showNotice();
+
 	function cancel() {
 		apiFetch( { path: base + '/runs/cancel', method: 'POST' } ).then( reload, failed );
 	}
@@ -52,6 +80,8 @@
 			ignores( button, 'POST', button.getAttribute( 'data-perfvrt-ignore' ) );
 		} else if ( button.hasAttribute( 'data-perfvrt-unignore' ) ) {
 			ignores( button, 'DELETE', button.getAttribute( 'data-perfvrt-unignore' ) );
+		} else if ( button.hasAttribute( 'data-perfvrt-accept' ) ) {
+			accept( button );
 		} else if ( button.hasAttribute( 'data-perfvrt-cancel' ) ) {
 			cancel();
 		}

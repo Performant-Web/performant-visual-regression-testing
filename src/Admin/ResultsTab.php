@@ -67,6 +67,9 @@ final class ResultsTab {
 		if ( '' !== $summary['updates']['text'] ) {
 			echo '<p class="perfvrt-updates">' . esc_html( $summary['updates']['text'] ) . '</p>';
 		}
+		if ( null === Runs::active() ) {
+			echo '<p><button type="button" class="button" data-perfvrt-accept="all">' . esc_html__( 'Accept all as the new Before', 'performant-visual-regression-testing' ) . '</button></p>';
+		}
 		echo '<table class="widefat striped perfvrt-results"><thead><tr>';
 		foreach ( array( __( 'Address', 'performant-visual-regression-testing' ), __( 'Width', 'performant-visual-regression-testing' ), __( 'Result', 'performant-visual-regression-testing' ), __( 'Differences', 'performant-visual-regression-testing' ), __( 'Checked', 'performant-visual-regression-testing' ), '' ) as $head ) {
 			echo '<th>' . esc_html( $head ) . '</th>';
@@ -124,6 +127,9 @@ final class ResultsTab {
 			return;
 		}
 		self::verdict( $detail );
+		if ( null === Runs::active() ) {
+			echo '<p><button type="button" class="button" data-perfvrt-accept="' . esc_attr( (string) $detail['page_id'] ) . '">' . esc_html__( 'Accept as the new Before', 'performant-visual-regression-testing' ) . '</button></p>';
+		}
 		self::differences( $detail );
 		self::drawings( $detail );
 		echo $back; // phpcs:ignore WordPress.Security.EscapeOutput

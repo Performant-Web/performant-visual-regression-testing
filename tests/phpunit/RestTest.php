@@ -301,4 +301,16 @@ class RestTest extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 		$this->assertSame( 401, $this->call( 'DELETE', '/pages/1/ignores', array( 'key' => 'k' ) )->get_status() );
 	}
+
+	public function test_accept_route_busy_and_permissions(): void {
+		$this->assertSame( 409, $this->call( 'POST', '/results/accept', array( 'pages' => 'all' ) )->get_status() );
+		$this->call( 'POST', '/runs', array( 'type' => 'before' ) );
+		$busy = $this->call( 'POST', '/results/accept', array( 'pages' => 'all' ) );
+		$this->assertSame( 409, $busy->get_status() );
+		$this->assertSame( 'perfvrt_busy', $busy->get_data()['code'] );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->call( 'POST', '/results/accept', array( 'pages' => 'all' ) )->get_status() );
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->call( 'POST', '/results/accept', array( 'pages' => 'all' ) )->get_status() );
+	}
 }

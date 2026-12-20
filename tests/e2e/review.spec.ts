@@ -87,4 +87,46 @@ test.describe( 'Result view', () => {
 		}
 		expect( frames ).toEqual( [] );
 	} );
+	// SPEC F6's fourth criterion: Accept as the new Before replaces the Before without a capture.
+	test( 'accepts the check as the new Before without a new capture', async ( { page } ) => {
+		wpCli( `eval 'foreach ( ${ NS }\\Pages::all() as $p ) { ${ NS }\\Pages::remove( $p["id"] ); } ${ NS }\\Pages::add( home_url( "/lab-break/" ) );'` );
+		setBreak( 'none' );
+		await page.goto( OUR_SCREEN as string );
+		await page.getByRole( 'button', { name: 'Take the Before' } ).click();
+		await expect( page.locator( '.perfvrt-pages' ).getByText( /Before taken/ ) ).toBeVisible( { timeout: 60_000 } );
+		setBreak( 'gone' );
+		await page.getByRole( 'button', { name: 'Check now' } ).click();
+		await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toHaveCount( 0, { timeout: 60_000 } );
+
+		const frames: string[] = [];
+		page.on( 'request', ( request ) => {
+			if ( request.url().includes( 'perfvrt_capture' ) ) {
+				frames.push( request.url() );
+			}
+		} );
+		await page.goto( `${ OUR_SCREEN as string }&tab=results` );
+		await page.locator( 'tr', { hasText: 'lab-break' } ).first().getByRole( 'link', { name: 'View' } ).click();
+		await page.getByRole( 'button', { name: 'Accept as the new Before' } ).click();
+		await expect( page.getByText( 'Same', { exact: true } ).first() ).toBeVisible();
+		await page.goto( `${ OUR_SCREEN as string }&tab=results` );
+		for ( const row of await page.locator( '.perfvrt-results tbody tr' ).all() ) {
+			await expect( row ).toContainText( 'Same' );
+		}
+		expect( frames ).toEqual( [] );
+
+		await page.getByRole( 'button', { name: 'Check now' } ).click();
+		await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toHaveCount( 0, { timeout: 60_000 } );
+		await page.goto( `${ OUR_SCREEN as string }&tab=results` );
+		for ( const row of await page.locator( '.perfvrt-results tbody tr' ).all() ) {
+			await expect( row ).toContainText( 'Same' );
+		}
+
+		setBreak( 'none' );
+		await page.getByRole( 'button', { name: 'Check now' } ).click();
+		await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toHaveCount( 0, { timeout: 60_000 } );
+		await page.goto( `${ OUR_SCREEN as string }&tab=results` );
+		await page.locator( 'tr', { hasText: 'lab-break' } ).first().getByRole( 'link', { name: 'View' } ).click();
+		await expect( page.locator( '.perfvrt-diff li' ) ).toHaveCount( 1 );
+		await expect( page.locator( '.perfvrt-diff li' ) ).toContainText( 'New:' );
+	} );
 } );
