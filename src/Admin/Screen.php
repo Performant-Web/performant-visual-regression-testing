@@ -1,0 +1,236 @@
+<?php
+/**
+ * The admin screen: Tools → Visual Regression Testing (SPEC F7), with its Pages tab (F1, F4).
+ *
+ * @package Performant\VisualRegression
+ */
+
+namespace Performant\VisualRegression\Admin;
+
+use Performant\VisualRegression\CaptureStore;
+use Performant\VisualRegression\Lifecycle;
+use Performant\VisualRegression\Pages;
+use Performant\VisualRegression\Rest;
+use Performant\VisualRegression\Runs;
+use Performant\VisualRegression\Status;
+
+/**
+ * Renders the screen on the server; every action is a call to a REST route from assets/screen.js.
+ */
+final class Screen {
+
+	public const SLUG = 'performant-visual-regression-testing';
+
+	/**
+	 * The hook suffix add_management_page() returned.
+	 *
+	 * @var string|false
+	 */
+	private static $hook = false;
+
+	/**
+	 * Hook the menu and the assets.
+	 */
+	public static function register(): void {
+		add_action( 'admin_menu', array( self::class, 'add_menu' ) );
+		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ) );
+	}
+
+	/**
+	 * Add the one entry under Tools.
+	 */
+	public static function add_menu(): void {
+		$title      = __( 'Visual Regression Testing', 'performant-visual-regression-testing' );
+		self::$hook = add_management_page( $title, $title, (string) apply_filters( 'perfvrt_capability', 'manage_options' ), self::SLUG, array( self::class, 'render' ) );
+	}
+
+	/**
+	 * Load the screen's script and style on this screen only.
+	 *
+	 * @param string $hook_suffix The current admin page.
+	 */
+	public static function enqueue( string $hook_suffix ): void {
+		if ( false === self::$hook || $hook_suffix !== self::$hook ) {
+			return;
+		}
+		$url = plugins_url( 'assets/', PERFVRT_FILE );
+		wp_enqueue_style( 'perfvrt-screen', $url . 'screen.css', array(), PERFVRT_VERSION );
+		wp_enqueue_script( 'perfvrt-screen', $url . 'screen.js', array( 'wp-api-fetch' ), PERFVRT_VERSION, true );
+		wp_localize_script(
+			'perfvrt-screen',
+			'perfvrtScreen',
+			array(
+				'namespace' => Rest::NAMESPACE,
+				/* translators: %s: the address of the page. */
+				'confirm'   => __( 'Stop watching %s? Its Before and results are deleted.', 'performant-visual-regression-testing' ),
+				'failed'    => __( 'That did not work. Reload the screen and try again.', 'performant-visual-regression-testing' ),
+			)
+		);
+	}
+
+	/**
+	 * Print the screen.
+	 */
+	public static function render(): void {
+		Lifecycle::ensure_site();
+		Runs::discard_expired();
+		$run = Runs::active();
+
+		echo '<div class="wrap perfvrt-screen"><h1>' . esc_html__( 'Visual Regression Testing', 'performant-visual-regression-testing' ) . '</h1>';
+		echo '<p>' . esc_html__( 'This is a layout check. It compares where each part of a page sits, its size, colours and fonts, and what failed to load. It does not compare the content of images, video, maps or drawings.', 'performant-visual-regression-testing' ) . '</p>';
+		echo '<noscript><p>' . esc_html__( 'Checks and the buttons on this screen need JavaScript. You can still read the last results.', 'performant-visual-regression-testing' ) . '</p></noscript>';
+		self::actions( $run );
+		echo '<nav class="nav-tab-wrapper"><a href="' . esc_url( admin_url( 'tools.php?page=' . self::SLUG . '&tab=pages' ) ) . '" class="nav-tab nav-tab-active">' . esc_html__( 'Pages', 'performant-visual-regression-testing' ) . '</a></nav>';
+		self::pages_tab( $run );
+		echo '</div>';
+	}
+
+	/**
+	 * The top buttons, or the busy message.
+	 *
+	 * @param array<string, mixed>|null $run The active run.
+	 */
+	private static function actions( ?array $run ): void {
+		if ( null !== $run ) {
+			self::busy( $run );
+		} else {
+			echo '<p><button type="button" class="button button-primary" data-perfvrt-run="before">' . esc_html__( 'Take the Before', 'performant-visual-regression-testing' ) . '</button> ';
+			echo '<a class="button" href="' . esc_url( admin_url( 'update-core.php' ) ) . '">' . esc_html__( 'Go to Updates', 'performant-visual-regression-testing' ) . '</a></p>';
+		}
+	}
+
+	/**
+	 * F4's message for a run that is going on, with its cancel button.
+	 *
+	 * @param array<string, mixed> $run The active run.
+	 */
+	private static function busy( array $run ): void {
+		$user = get_userdata( (int) $run['user'] );
+		$name = $user ? $user->display_name : '';
+		$time = wp_date( get_option( 'time_format' ), (int) $run['started'] );
+		echo '<div class="notice notice-warning inline perfvrt-busy"><p>';
+		/* translators: 1: the name of the user who started the run, 2: the time it started. */
+		echo esc_html( sprintf( __( 'A run started by %1$s at %2$s is in progress.', 'performant-visual-regression-testing' ), $name, (string) $time ) );
+		echo ' <button type="button" class="button" data-perfvrt-cancel>' . esc_html__( 'Cancel that run', 'performant-visual-regression-testing' ) . '</button></p></div>';
+	}
+
+	/**
+	 * The Pages tab.
+	 *
+	 * @param array<string, mixed>|null $run The active run.
+	 */
+	private static function pages_tab( ?array $run ): void {
+		$pages = Pages::all();
+		$busy  = null !== $run;
+		if ( array() === $pages ) {
+			echo '<p>' . esc_html__( 'No pages are watched. Add your home page or any other address on this site.', 'performant-visual-regression-testing' ) . '</p>';
+		} else {
+			self::table( $pages, $busy );
+		}
+		if ( ! $busy ) {
+			self::add_form();
+		}
+	}
+
+	/**
+	 * The list of watched pages.
+	 *
+	 * @param array<int, array<string, mixed>> $pages The pages.
+	 * @param bool                             $busy  Whether a run is going on.
+	 */
+	private static function table( array $pages, bool $busy ): void {
+		$before = self::before_rows();
+		echo '<table class="widefat striped perfvrt-pages"><thead><tr><th>' . esc_html__( 'Page', 'performant-visual-regression-testing' ) . '</th><th>' . esc_html__( 'Before', 'performant-visual-regression-testing' ) . '</th><th>' . esc_html__( 'Ignored', 'performant-visual-regression-testing' ) . '</th><th></th></tr></thead><tbody>';
+		foreach ( $pages as $page ) {
+			$id      = (int) $page['id'];
+			$ignored = is_array( $page['ignores'] ?? null ) ? count( $page['ignores'] ) : 0;
+			echo '<tr><td><a href="' . esc_url( $page['url'] ) . '" target="_blank" rel="noopener">' . esc_html( $page['url'] ) . '</a></td>';
+			echo '<td>' . wp_kses( self::before_cell( $before[ $id ] ?? array() ), array( 'br' => array() ) ) . '</td>';
+			/* translators: %d: the number of ignored parts. */
+			echo '<td>' . esc_html( sprintf( __( '%d ignored', 'performant-visual-regression-testing' ), $ignored ) ) . '</td><td>';
+			if ( ! $busy ) {
+				echo '<button type="button" class="button" data-perfvrt-run="before" data-perfvrt-page="' . esc_attr( (string) $id ) . '">' . esc_html__( 'Take Before', 'performant-visual-regression-testing' ) . '</button> ';
+				echo '<button type="button" class="button-link-delete button-link" data-perfvrt-remove="' . esc_attr( (string) $id ) . '" data-perfvrt-url="' . esc_attr( $page['url'] ) . '">' . esc_html__( 'Remove', 'performant-visual-regression-testing' ) . '</button>';
+			}
+			echo '</td></tr>';
+		}
+		echo '</tbody></table>';
+	}
+
+	/**
+	 * The Add field and button.
+	 */
+	private static function add_form(): void {
+		echo '<p class="perfvrt-add"><label for="perfvrt-url">' . esc_html__( 'Page address', 'performant-visual-regression-testing' ) . '</label> ';
+		echo '<input type="url" id="perfvrt-url" class="regular-text" aria-describedby="perfvrt-url-error" /> ';
+		echo '<button type="button" class="button" data-perfvrt-add>' . esc_html__( 'Add', 'performant-visual-regression-testing' ) . '</button></p>';
+		echo '<p id="perfvrt-url-error" class="perfvrt-error" role="alert"></p>';
+	}
+
+	/**
+	 * The `before` rows of the widths in use, by page id (one query, no capture data).
+	 *
+	 * @return array<int, array<string, array<string, mixed>>> Page id → width → row.
+	 */
+	private static function before_rows(): array {
+		$settings = get_option( 'perfvrt_settings', array() );
+		$use      = is_array( $settings ) && isset( $settings['widths'] ) && is_array( $settings['widths'] ) ? $settings['widths'] : CaptureStore::WIDTHS;
+		$out      = array();
+		foreach ( CaptureStore::rows( array( 'kind' => 'before' ) ) as $row ) {
+			if ( in_array( $row['width'], $use, true ) ) {
+				$out[ (int) $row['page_id'] ][ $row['width'] ] = $row;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * F4's line for one page's Before.
+	 *
+	 * @param array<string, array<string, mixed>> $rows The page's rows by width.
+	 * @return string Text with at most a <br> in it; escape before printing.
+	 */
+	private static function before_cell( array $rows ): string {
+		$none = esc_html__( 'No Before yet', 'performant-visual-regression-testing' );
+		if ( array() === $rows ) {
+			return $none;
+		}
+		foreach ( array( 'unreachable', 'http_error', 'timeout', 'blocked', 'off_site', 'redirected', 'not_marked', 'rejected' ) as $state ) {
+			foreach ( $rows as $width => $row ) {
+				if ( $state === $row['state'] ) {
+					$status = isset( $row['http_status'] ) ? (int) $row['http_status'] : null;
+					$prefix = 'phone' === $width ? __( 'Phone', 'performant-visual-regression-testing' ) : __( 'Desktop', 'performant-visual-regression-testing' );
+					return esc_html( $prefix . ': ' . Status::label( $state, $status ) ) . '<br>' . esc_html( Status::fix( $state, $status ) );
+				}
+			}
+		}
+		$oldest = min( array_map( static fn( $row ) => (int) strtotime( $row['taken'] . ' UTC' ), $rows ) );
+		/* translators: %s: the date and time the Before was taken. */
+		$text = sprintf( __( 'Before taken %s', 'performant-visual-regression-testing' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $oldest ) );
+		return esc_html( $text ) . self::skipped_note( $rows );
+	}
+
+	/**
+	 * The "parts change by themselves" note, from the row with the larger `skipped`.
+	 *
+	 * @param array<string, array<string, mixed>> $rows The page's rows by width.
+	 */
+	private static function skipped_note( array $rows ): string {
+		$top = null;
+		foreach ( $rows as $row ) {
+			if ( null === $top || (int) $row['skipped'] > (int) $top['skipped'] ) {
+				$top = $row;
+			}
+		}
+		$n = null === $top ? 0 : (int) $top['skipped'];
+		$m = null === $top ? 0 : (int) $top['parts'];
+		if ( $n <= 0 ) {
+			return '';
+		}
+		if ( $n > $m / 2 ) {
+			return '<br>' . esc_html__( 'Most of this page changes by itself, so a check can tell you little about it.', 'performant-visual-regression-testing' );
+		}
+		/* translators: 1: parts that change by themselves, 2: all parts of the page. */
+		return '<br>' . esc_html( sprintf( __( '%1$d of %2$d parts change by themselves and are left out', 'performant-visual-regression-testing' ), $n, $m ) );
+	}
+}

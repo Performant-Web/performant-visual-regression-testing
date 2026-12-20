@@ -31,6 +31,7 @@ final class Plugin {
 		Lifecycle::register();
 		CaptureMode::register();
 		Rest::register();
+		Admin\Screen::register();
 
 		/**
 		 * Fires once the plugin has booted.
