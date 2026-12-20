@@ -58,6 +58,10 @@ final class Screen {
 		wp_enqueue_style( 'perfvrt-screen', $url . 'screen.css', array(), PERFVRT_VERSION );
 		wp_enqueue_script( 'perfvrt-screen', $url . 'screen.js', array( 'wp-api-fetch' ), PERFVRT_VERSION, true );
 		self::enqueue_runner( $url );
+		if ( isset( $_GET['view'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification -- Only chooses which script to load.
+			wp_enqueue_script( 'perfvrt-map', $url . 'map.js', array( 'wp-api-fetch', 'wp-i18n' ), PERFVRT_VERSION, true );
+			wp_set_script_translations( 'perfvrt-map', 'performant-visual-regression-testing' );
+		}
 		wp_localize_script(
 			'perfvrt-screen',
 			'perfvrtScreen',

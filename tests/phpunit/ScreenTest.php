@@ -235,6 +235,24 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertContains( 'perfvrt-frame', wp_scripts()->registered['perfvrt-runner']->deps );
 	}
 
+	public function test_map_script_is_enqueued_on_the_view_only(): void {
+		Screen::add_menu();
+		$hook = get_plugin_page_hookname( Screen::SLUG, 'tools.php' );
+		Screen::register();
+		Screen::enqueue( $hook );
+		$this->assertFalse( wp_script_is( 'perfvrt-map', 'enqueued' ) );
+		Screen::enqueue( 'index.php' );
+		$this->assertFalse( wp_script_is( 'perfvrt-map', 'enqueued' ) );
+		$_GET['view'] = '1-desktop';
+		Screen::enqueue( 'index.php' );
+		$this->assertFalse( wp_script_is( 'perfvrt-map', 'enqueued' ) );
+		Screen::enqueue( $hook );
+		unset( $_GET['view'] );
+		$this->assertTrue( wp_script_is( 'perfvrt-map', 'enqueued' ) );
+		$this->assertContains( 'wp-api-fetch', wp_scripts()->registered['perfvrt-map']->deps );
+		$this->assertContains( 'wp-i18n', wp_scripts()->registered['perfvrt-map']->deps );
+	}
+
 	private function check_row( int $page, string $width, string $result ): void {
 		$this->row(
 			$page,

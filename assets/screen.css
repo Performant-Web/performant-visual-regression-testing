@@ -1,3 +1,5 @@
 .perfvrt-screen .perfvrt-pages { margin-top: 1em; }
 .perfvrt-screen .perfvrt-add { margin-top: 1em; }
 .perfvrt-screen .perfvrt-error { color: #b32d2e; min-height: 1.5em; }
+.perfvrt-screen .perfvrt-maps { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 1em; }
+.perfvrt-screen .perfvrt-map { background: #fff; border: 1px solid #c3c4c7; }
