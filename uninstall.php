@@ -1,6 +1,6 @@
 <?php
 /**
- * Uninstall. Nothing is stored yet; each component that stores data adds its cleanup here (SPEC §14).
+ * Uninstall. Removes the plugin's data (SPEC §14); Lifecycle holds the list of what goes.
  *
  * @package Performant\VisualRegression
  */
@@ -10,3 +10,8 @@
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
+
+require_once __DIR__ . '/src/Autoloader.php';
+Performant\VisualRegression\Autoloader::register( __DIR__ . '/src' );
+
+Performant\VisualRegression\Lifecycle::uninstall();
