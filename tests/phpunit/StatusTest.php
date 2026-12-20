@@ -7,6 +7,7 @@
 
 namespace Performant\VisualRegression\Tests;
 
+use Performant\VisualRegression\Core\Events;
 use Performant\VisualRegression\Lifecycle;
 use Performant\VisualRegression\Pages;
 use Performant\VisualRegression\Status;
@@ -211,5 +212,81 @@ class StatusTest extends WP_UnitTestCase {
 		$this->row( 1, 'desktop', 'check' );
 		$this->row( 1, 'phone', 'check', array( 'result' => 'http_error' ) );
 		$this->assertSame( 'green', Status::header()['colour'] );
+	}
+
+	public function test_diagnostics_on_a_fresh_site(): void {
+		$this->fresh();
+		$text = Status::diagnostics_text();
+		$this->assertStringStartsWith( 'Performant Visual Regression Testing ' . PERFVRT_VERSION, $text );
+		$this->assertStringContainsString( 'Watched pages: ' . count( Pages::all() ), $text );
+		$this->assertStringContainsString( 'Before taken: none', $text );
+		$this->assertStringContainsString( 'Run active: no', $text );
+		$this->assertStringContainsString( 'Last log lines: none', $text );
+	}
+
+	public function test_diagnostics_after_a_before_and_a_check(): void {
+		$this->fresh();
+		delete_option( Events::OPTION );
+		$this->row( 1, 'desktop', 'before' );
+		$this->row( 1, 'desktop', 'check', array( 'result' => 'changed' ) );
+		Events::record(
+			'before',
+			array(
+				'pages'      => 3,
+				'loaded'     => 3,
+				'not_loaded' => 0,
+				'seconds'    => 42,
+			)
+		);
+		Events::record(
+			'check',
+			array(
+				'same'    => 2,
+				'changed' => 1,
+			)
+		);
+		$text = Status::diagnostics_text();
+		$this->assertStringContainsString( 'Before taken: 2026-03-05 10:00', $text );
+		$this->assertStringContainsString( 'Last check: 2026-03-06 10:00: changed 1', $text );
+		$this->assertMatchesRegularExpression( '/check: changed 1, same 2\n.* before: 3 pages, 3 loaded, 0 not loaded, 42 s/', $text );
+	}
+
+	public function test_diagnostics_hold_no_address(): void {
+		$this->fresh();
+		Pages::add( 'https://example.test/secret-page/' );
+		$text = Status::diagnostics_text();
+		$this->assertStringNotContainsString( 'secret-page', $text );
+		$this->assertStringNotContainsString( home_url(), $text );
+	}
+
+	public function test_diagnostics_with_the_table_missing(): void {
+		$this->fresh();
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::table() . '`' ); // phpcs:ignore WordPress.DB
+		$this->assertStringContainsString( 'Table: missing', Status::diagnostics_text() );
+	}
+
+	public function test_site_health_section(): void {
+		$this->fresh();
+		$info    = apply_filters( 'debug_information', array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- WordPress's hook.
+		$section = $info['performant-visual-regression-testing'];
+		$this->assertSame( count( Status::diagnostics() ), count( $section['fields'] ) );
+		$this->assertContains( 'Watched pages', array_column( $section['fields'], 'label' ) );
+	}
+
+	public function test_diagnostics_use_at_most_four_queries_of_ours(): void {
+		$this->fresh();
+		$n     = 0;
+		$count = static function ( $sql ) use ( &$n ) {
+			// Our table; the few option reads (settings, run, log) are separate lookups.
+			if ( false !== strpos( (string) $sql, 'perfvrt_captures' ) ) {
+				++$n;
+			}
+			return $sql;
+		};
+		add_filter( 'query', $count );
+		Status::diagnostics_text();
+		remove_filter( 'query', $count );
+		$this->assertLessThanOrEqual( 4, $n );
 	}
 }

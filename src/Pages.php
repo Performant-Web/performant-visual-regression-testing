@@ -16,10 +16,10 @@ final class Pages {
 
 	public const OPTION = 'perfvrt_pages';
 
-	private const MAX_URL     = 500;
-	private const MAX_KEY     = 310;
-	private const MAX_NAME    = 100;
-	private const MAX_IGNORES = 50;
+	private const MAX_URL    = 500;
+	private const MAX_KEY    = 310;
+	private const MAX_NAME   = 100;
+	public const MAX_IGNORES = 50;
 
 	/**
 	 * Add the home page as page 1 when no pages option exists. An existing option, even an empty one, is left alone.
