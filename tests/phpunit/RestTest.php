@@ -105,6 +105,7 @@ class RestTest extends WP_UnitTestCase {
 		return array(
 			array( 'GET', '/pages', array() ),
 			array( 'GET', '/results', array() ),
+			array( 'GET', '/results/1/desktop', array() ),
 			array( 'POST', '/pages', array( 'url' => '/x/' ) ),
 			array( 'DELETE', '/pages/1', array() ),
 			array( 'POST', '/runs', array( 'type' => 'before' ) ),
@@ -262,4 +263,21 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 200, $res->get_status() );
 		$this->assertSame( array( 'rows', 'counts', 'updates' ), array_keys( $res->get_data() ) );
 	}
+
+	// phpcs:disable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Compact fixtures.
+	public function test_result_route(): void {
+		global $wpdb;
+		$capture = $this->json( array( 'els' => array( array( 'k' => 'a', 'x' => 1, 'y' => 2, 'w' => 3, 'h' => 4, 'tx' => 'secret' ) ) ) );
+		$base    = array( 'page_id' => 1, 'width' => 'desktop', 'run_id' => str_repeat( 'a', 32 ), 'taken' => '2026-03-06 10:00:00', 'state' => 'ok' );
+		$this->assertSame( 404, $this->call( 'GET', '/results/1/desktop' )->get_status() );
+		$wpdb->insert( Lifecycle::table(), array_merge( $base, array( 'kind' => 'check', 'result' => 'changed', 'data' => $capture, 'diff' => '[]' ) ) ); // phpcs:ignore WordPress.DB
+		$response = $this->call( 'GET', '/results/1/desktop' );
+		$this->assertSame( 200, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertNull( $data['before'] );
+		$this->assertSame( array( 'k' => 'a', 'x' => 1, 'y' => 2, 'w' => 3, 'h' => 4 ), $data['now']['els'][0] );
+		$this->assertSame( 'perfvrt_no_result', $this->call( 'GET', '/results/1/tablet' )->get_data()['code'] );
+		$this->assertSame( 404, $this->call( 'GET', '/results/1/phone' )->get_status() );
+	}
+	// phpcs:enable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
 }

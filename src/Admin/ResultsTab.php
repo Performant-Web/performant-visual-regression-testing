@@ -11,7 +11,7 @@ use Performant\VisualRegression\Results;
 use Performant\VisualRegression\Status;
 
 /**
- * Prints the tab. The view of one result comes later.
+ * Prints the tab and the view of one result (`&view=<page id>-<width>`).
  */
 final class ResultsTab {
 
@@ -98,6 +98,96 @@ final class ResultsTab {
 		echo '<td>' . esc_html( Status::label( $row['result'], $row['http_status'] ) ) . '</td>';
 		echo '<td>' . esc_html( (string) $row['diff_count'] ) . '</td><td>' . esc_html( (string) $when ) . '</td>';
 		echo '<td><a href="' . esc_url( $link ) . '">' . esc_html__( 'View', 'performant-visual-regression-testing' ) . '</a></td></tr>';
+	}
+
+	/**
+	 * Print the view of one result (F6), or "That result does not exist."
+	 *
+	 * @param string $view `<page id>-<width>`.
+	 */
+	public static function view( string $view ): void {
+		$back   = '<p><a href="' . esc_url( admin_url( 'tools.php?page=' . Screen::SLUG . '&tab=results' ) ) . '">' . esc_html__( 'Back to results', 'performant-visual-regression-testing' ) . '</a></p>';
+		$parts  = explode( '-', $view );
+		$detail = 2 === count( $parts ) && ctype_digit( $parts[0] ) ? Results::detail( (int) $parts[0], $parts[1] ) : null;
+		if ( null === $detail ) {
+			echo '<p>' . esc_html__( 'That result does not exist.', 'performant-visual-regression-testing' ) . '</p>' . $back; // phpcs:ignore WordPress.Security.EscapeOutput -- Built above from escaped parts.
+			return;
+		}
+		$width = 'phone' === $detail['width'] ? __( 'Phone', 'performant-visual-regression-testing' ) : __( 'Desktop', 'performant-visual-regression-testing' );
+		echo '<h2>' . esc_html( $detail['url'] . ' (' . $width . ')' ) . '</h2>';
+		if ( $detail['edited'] ) {
+			echo '<p>' . esc_html__( 'This page was edited after the Before was taken, so some changes are expected.', 'performant-visual-regression-testing' ) . '</p>';
+		}
+		if ( null === $detail['result'] ) {
+			echo '<p>' . esc_html__( 'Not checked yet', 'performant-visual-regression-testing' ) . '</p>' . $back; // phpcs:ignore WordPress.Security.EscapeOutput
+			return;
+		}
+		self::verdict( $detail );
+		self::differences( $detail );
+		self::drawings( $detail );
+		echo $back; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+
+	/**
+	 * The label, the fix and the guide link.
+	 *
+	 * @param array<string, mixed> $detail From Results::detail().
+	 */
+	private static function verdict( array $detail ): void {
+		$result = (string) $detail['result'];
+		$status = $detail['http_status'];
+		echo '<p><strong>' . esc_html( Status::label( $result, $status ) ) . '</strong></p>';
+		$fix  = Status::fix( $result, $status );
+		$more = Status::learn_more( $result );
+		if ( '' !== $fix || '' !== $more ) {
+			echo '<p>' . esc_html( $fix ) . ' ' . wp_kses( $more, array( 'a' => array_fill_keys( array( 'href', 'target', 'rel' ), true ) ) ) . '</p>';
+		}
+	}
+
+	/**
+	 * The numbered list, "and n more" and the truncated note.
+	 *
+	 * @param array<string, mixed> $detail From Results::detail().
+	 */
+	private static function differences( array $detail ): void {
+		if ( array() !== $detail['diff'] ) {
+			echo '<ol class="perfvrt-diff">';
+			foreach ( $detail['diff'] as $diff ) {
+				echo '<li>' . Results::line( (array) $diff ) . '</li>'; // phpcs:ignore WordPress.Security.EscapeOutput -- Results::line() escapes.
+			}
+			echo '</ol>';
+			$more = (int) $detail['diff_count'] - count( $detail['diff'] );
+			if ( $more > 0 ) {
+				/* translators: %d: how many more differences there are than listed. */
+				echo '<p>' . esc_html( sprintf( __( 'and %d more', 'performant-visual-regression-testing' ), $more ) ) . '</p>';
+			}
+		}
+		if ( is_array( $detail['now'] ) && ! empty( $detail['now']['truncated'] ) ) {
+			echo '<p>' . esc_html__( 'Only the first 1,500 parts of this page are compared.', 'performant-visual-regression-testing' ) . '</p>';
+		}
+	}
+
+	/**
+	 * The two canvases for assets/map.js, or "Nothing was captured." on a side with no capture.
+	 *
+	 * @param array<string, mixed> $detail From Results::detail().
+	 */
+	private static function drawings( array $detail ): void {
+		$sides = array(
+			'before' => __( 'Before', 'performant-visual-regression-testing' ),
+			'now'    => __( 'Now', 'performant-visual-regression-testing' ),
+		);
+		echo '<div class="perfvrt-maps">';
+		foreach ( $sides as $side => $title ) {
+			echo '<div><h3>' . esc_html( $title ) . '</h3>';
+			if ( null === $detail[ $side ] ) {
+				echo '<p>' . esc_html__( 'Nothing was captured.', 'performant-visual-regression-testing' ) . '</p>';
+			} else {
+				echo '<canvas class="perfvrt-map" data-perfvrt-map="' . esc_attr( $side ) . '" data-perfvrt-page="' . esc_attr( (string) $detail['page_id'] ) . '" data-perfvrt-width="' . esc_attr( (string) $detail['width'] ) . '"></canvas>';
+			}
+			echo '</div>';
+		}
+		echo '</div>';
 	}
 
 	/**
