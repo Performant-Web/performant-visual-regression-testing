@@ -54,6 +54,20 @@ final class Rest {
 		);
 		register_rest_route(
 			self::NAMESPACE,
+			'/results/accept',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( self::class, 'accept' ),
+				'permission_callback' => $can,
+				'args'                => array(
+					'pages' => array(
+						'required' => true,
+					),
+				),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
 			'/pages',
 			array(
 				array(
@@ -226,6 +240,21 @@ final class Rest {
 			),
 			200
 		);
+	}
+
+	/**
+	 * POST /results/accept: make the check the new Before for the pages given, or all.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function accept( WP_REST_Request $request ) {
+		$busy = self::busy();
+		if ( $busy ) {
+			return $busy;
+		}
+		$result = Results::accept( $request['pages'] );
+		return is_wp_error( $result ) ? $result : new WP_REST_Response( $result, 200 );
 	}
 
 	/**

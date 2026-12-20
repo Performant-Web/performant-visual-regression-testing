@@ -160,6 +160,83 @@ final class Results {
 	}
 
 	/**
+	 * Accept the check as the new Before (F6): for each page and width in use whose result is changed,
+	 * text_only or same, the check's capture replaces the Before's. Nothing is captured again.
+	 *
+	 * @param array<int, mixed>|string $pages Page ids, or `all`.
+	 * @return array<string, mixed>|\WP_Error accepted, not_accepted and message.
+	 */
+	public static function accept( $pages ) {
+		$watched = array_map( 'intval', array_column( Pages::all(), 'id' ) );
+		$ids     = 'all' === $pages ? $watched : ( is_array( $pages ) ? array_values( array_unique( array_map( 'intval', $pages ) ) ) : null );
+		if ( null === $ids || array() !== array_diff( $ids, $watched ) ) {
+			return new \WP_Error( 'perfvrt_bad_pages', __( 'Those pages are not on the list.', 'performant-visual-regression-testing' ), array( 'status' => 400 ) );
+		}
+		$use    = self::widths();
+		$checks = array();
+		foreach ( CaptureStore::rows( array( 'kind' => 'check' ) ) as $row ) {
+			$checks[ (int) $row['page_id'] ][ $row['width'] ] = (string) $row['result'];
+		}
+		if ( array() === $checks ) {
+			return new \WP_Error( 'perfvrt_no_check', __( 'There is no check to accept.', 'performant-visual-regression-testing' ), array( 'status' => 409 ) );
+		}
+		$pairs = array();
+		$left  = array();
+		foreach ( $ids as $id ) {
+			foreach ( $use as $width ) {
+				$result = $checks[ $id ][ $width ] ?? null;
+				if ( null === $result ) {
+					continue;
+				}
+				if ( in_array( $result, array( 'changed', 'text_only', 'same' ), true ) ) {
+					$pairs[ $id ][] = $width;
+				} elseif ( ! isset( $left[ $id ] ) ) {
+					$left[ $id ] = $result;
+				}
+			}
+		}
+		$saved = CaptureStore::accept( $pairs );
+		if ( is_wp_error( $saved ) ) {
+			return $saved;
+		}
+		Versions::prune( CaptureStore::run_ids() );
+		$urls = array_column( Pages::all(), 'url', 'id' );
+		$out  = array();
+		foreach ( $left as $id => $result ) {
+			$out[] = array(
+				'id'     => $id,
+				'url'    => (string) ( $urls[ $id ] ?? '' ),
+				'result' => $result,
+			);
+		}
+		return array(
+			'accepted'     => array_keys( $pairs ),
+			'not_accepted' => $out,
+			'message'      => self::left_message( array_column( $out, 'result' ) ),
+		);
+	}
+
+	/**
+	 * The sentence naming the pages that were not accepted, in plain words.
+	 *
+	 * @param string[] $results The results left as they were.
+	 */
+	private static function left_message( array $results ): string {
+		$none  = count( array_filter( $results, static fn( $r ) => 'no_before' === $r ) );
+		$bad   = count( $results ) - $none;
+		$parts = array();
+		if ( $bad > 0 ) {
+			/* translators: %d: how many pages. */
+			$parts[] = sprintf( _n( '%d page was not accepted because it did not load.', '%d pages were not accepted because they did not load.', $bad, 'performant-visual-regression-testing' ), $bad );
+		}
+		if ( $none > 0 ) {
+			/* translators: %d: how many pages. */
+			$parts[] = sprintf( _n( '%d page was not accepted because it has no Before.', '%d pages were not accepted because they have no Before.', $none, 'performant-visual-regression-testing' ), $none );
+		}
+		return implode( ' ', $parts );
+	}
+
+	/**
 	 * The name of a part as the page's stored differences show it, else the key's last step.
 	 *
 	 * @param int    $page_id The page.

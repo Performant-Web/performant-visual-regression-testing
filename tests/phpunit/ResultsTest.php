@@ -241,4 +241,75 @@ class ResultsTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 12 + 4 * count( Pages::all() ), $wpdb->num_queries - $queries );
 		$this->assertSame( $rows, count( \Performant\VisualRegression\CaptureStore::rows() ) );
 	}
+
+	private function pair( int $page, string $width, string $result, array $before = array() ): void {
+		$base = array(
+			'data' => '{"els":[]}',
+			'skip' => '["a"]',
+		);
+		$this->row( $page, $width, 'before', array_merge( $base, $before ) );
+		$this->row(
+			$page,
+			$width,
+			'check',
+			array(
+				'result'     => $result,
+				'data'       => '{"els":[],"docH":9}',
+				'diff'       => '[{"kind":"added"}]',
+				'diff_count' => 1,
+				'parts'      => 7,
+			)
+		);
+	}
+
+	public function test_accept_replaces_before_byte_for_byte(): void {
+		$this->pair( 1, 'desktop', 'changed' );
+		$this->pair( 1, 'phone', 'text_only' );
+		$out = Results::accept( array( 1 ) );
+		$this->assertSame( array( 1 ), $out['accepted'] );
+		$this->assertSame( '', $out['message'] );
+		foreach ( array( 'desktop', 'phone' ) as $width ) {
+			$before = \Performant\VisualRegression\CaptureStore::get( 1, $width, 'before' );
+			$check  = \Performant\VisualRegression\CaptureStore::get( 1, $width, 'check' );
+			$this->assertSame( $check['data'], $before['data'] );
+			$this->assertSame( '["a"]', $before['skip'] );
+			$this->assertSame( $check['taken'], $before['taken'] );
+			$this->assertSame( self::CHECK, $before['run_id'] );
+			$this->assertSame( 'ok', $before['state'] );
+			$this->assertSame( 'same', $check['result'] );
+			$this->assertSame( '[]', $check['diff'] );
+			$this->assertSame( 0, (int) $check['diff_count'] );
+		}
+	}
+
+	public function test_accept_all_leaves_a_page_that_did_not_load(): void {
+		Pages::add( home_url( '/two/' ) );
+		$this->pair( 1, 'desktop', 'http_error' );
+		$this->pair( 2, 'desktop', 'changed' );
+		$out = Results::accept( 'all' );
+		$this->assertSame( array( 2 ), $out['accepted'] );
+		$this->assertSame( '1 page was not accepted because it did not load.', $out['message'] );
+		$this->assertSame( '{"els":[]}', \Performant\VisualRegression\CaptureStore::get( 1, 'desktop', 'before' )['data'] );
+		$this->assertSame( 'http_error', \Performant\VisualRegression\CaptureStore::get( 1, 'desktop', 'check' )['result'] );
+		$this->assertSame( '{"els":[],"docH":9}', \Performant\VisualRegression\CaptureStore::get( 2, 'desktop', 'before' )['data'] );
+	}
+
+	public function test_accept_without_check_or_with_unknown_page(): void {
+		$this->row( 1, 'desktop', 'before' );
+		$this->assertSame( 'perfvrt_no_check', Results::accept( 'all' )->get_error_code() );
+		$this->row( 1, 'desktop', 'check', array( 'result' => 'changed' ) );
+		$this->assertSame( 'perfvrt_bad_pages', Results::accept( array( 99 ) )->get_error_code() );
+	}
+
+	public function test_accept_leaves_a_switched_off_width_and_stays_in_budget(): void {
+		global $wpdb;
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'desktop' ) ) );
+		$this->pair( 1, 'desktop', 'changed' );
+		$this->pair( 1, 'phone', 'changed' );
+		$queries = $wpdb->num_queries;
+		Results::accept( 'all' );
+		$this->assertLessThanOrEqual( 12 + 4 * count( Pages::all() ), $wpdb->num_queries - $queries );
+		$this->assertSame( '{"els":[]}', \Performant\VisualRegression\CaptureStore::get( 1, 'phone', 'before' )['data'] );
+		$this->assertSame( 'changed', \Performant\VisualRegression\CaptureStore::get( 1, 'phone', 'check' )['result'] );
+	}
 }
