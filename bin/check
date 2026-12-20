@@ -10,7 +10,7 @@
 #                        first release (factory DECISIONS row 111): everything
 #                        in --full, but only the Playwright specs changed
 #                        against the base; the whole suite runs nightly
-#   bin/check --full     everything: ESLint on assets/js/, PHPUnit single site
+#   bin/check --full     everything: ESLint on assets/ (every script, SPEC §9), PHPUnit single site
 #                        and multisite, the query budget (wp profile), Plugin
 #                        Check on the distributable, every Playwright spec
 #   bin/check --baselines
@@ -186,7 +186,7 @@ check_phpstan() { # check_phpstan [FILE...]
 check_eslint() {
 	local what="$*" errors warnings first
 	[ $# -eq 1 ] || what="$# files"
-	if [ -z "$(git ls-files -co --exclude-standard -- 'assets/js/*.js')" ]; then
+	if [ -z "$(git ls-files -co --exclude-standard -- 'assets/**/*.js')" ]; then
 		skip ESLint "no JavaScript yet"
 		return 0
 	fi
@@ -413,7 +413,7 @@ main() {
 	elif [ "$MODE" = full ] || [ "$MODE" = gate ]; then
 		check_phpcs
 		check_phpstan
-		check_eslint assets/js/
+		check_eslint assets/
 		check_phpunit "PHPUnit" phpunit.log ""
 		check_phpunit "PHPUnit multisite" phpunit-multisite.log "WP_MULTISITE=1"
 		check_budget
@@ -430,7 +430,7 @@ main() {
 
 		if [ ${#lintable[@]} -gt 0 ]; then check_phpcs "${lintable[@]}"; else skip PHPCS "no changed PHP files"; fi
 		if [ ${#analysable[@]} -gt 0 ]; then check_phpstan "${analysable[@]}"; else skip PHPStan "no changed files in its paths"; fi
-		mapfile -t js < <(printf '%s\n' "${changed[@]}" | grep -E '^assets/js/.*\.js$' || true)
+		mapfile -t js < <(printf '%s\n' "${changed[@]}" | grep -E '^assets/.*\.js$' || true)
 		if [ ${#js[@]} -gt 0 ]; then check_eslint "${js[@]}"; else skip ESLint "no changed JS files"; fi
 
 		if [ ${#php[@]} -eq 0 ]; then

@@ -143,6 +143,11 @@ test.describe( 'collector.js', () => {
 		expect( capture.els.map( ( part ) => part.k ) ).toEqual( [ 'div.card[1]' ] );
 	} );
 
+	test( 'a key takes the first two digit-free classes in alphabetical order', async ( { page } ) => {
+		const capture = await collectHtml( page, '<div class="zeta col9 alpha beta" style="height:10px"></div>' );
+		expect( capture.els.map( ( part ) => part.k ) ).toEqual( [ 'div.alpha.beta[1]' ] );
+	} );
+
 	test( 'identical siblings end [1] and [2]', async ( { page } ) => {
 		const capture = await collectHtml( page, '<p class="same">One</p><p class="same">Two</p>' );
 		expect( capture.els.map( ( part ) => part.k ) ).toEqual( [ 'p.same[1]', 'p.same[2]' ] );
