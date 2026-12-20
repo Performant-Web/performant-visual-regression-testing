@@ -10,6 +10,7 @@ namespace Performant\VisualRegression\Admin;
 use Performant\VisualRegression\CaptureStore;
 use Performant\VisualRegression\Lifecycle;
 use Performant\VisualRegression\Pages;
+use Performant\VisualRegression\Results;
 use Performant\VisualRegression\Rest;
 use Performant\VisualRegression\Runs;
 use Performant\VisualRegression\Status;
@@ -121,8 +122,8 @@ final class Screen {
 		echo '<p>' . esc_html__( 'This is a layout check. It compares where each part of a page sits, its size, colours and fonts, and what failed to load. It does not compare the content of images, video, maps or drawings.', 'performant-visual-regression-testing' ) . '</p>';
 		echo '<noscript><p>' . esc_html__( 'Checks and the buttons on this screen need JavaScript. You can still read the last results.', 'performant-visual-regression-testing' ) . '</p></noscript>';
 		self::actions( $run );
-		echo '<nav class="nav-tab-wrapper"><a href="' . esc_url( admin_url( 'tools.php?page=' . self::SLUG . '&tab=pages' ) ) . '" class="nav-tab nav-tab-active">' . esc_html__( 'Pages', 'performant-visual-regression-testing' ) . '</a></nav>';
-		self::pages_tab( $run );
+		$tab = ResultsTab::nav();
+		'results' === $tab ? ResultsTab::render() : self::pages_tab( $run );
 		echo '</div>';
 	}
 
@@ -145,12 +146,7 @@ final class Screen {
 	 * "Check now" (F5): disabled, with the reason, while no width in use has an `ok` Before.
 	 */
 	private static function check_button(): void {
-		$ready = false;
-		foreach ( self::before_rows() as $widths ) {
-			foreach ( $widths as $row ) {
-				$ready = $ready || 'ok' === $row['state'];
-			}
-		}
+		$ready = Results::has_before();
 		$label = esc_html__( 'Check now', 'performant-visual-regression-testing' );
 		if ( $ready ) {
 			echo '<button type="button" class="button button-primary" data-perfvrt-run="check">' . $label . '</button> '; // phpcs:ignore WordPress.Security.EscapeOutput

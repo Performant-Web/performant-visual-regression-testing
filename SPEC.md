@@ -321,7 +321,7 @@ A watched page's result is the earlier of its two widths' results in this table.
 - [ ] Given no Before, then "Check now" answers 409 `perfvrt_no_before` and the screen shows "Take the Before first."
 - [ ] Given a page added after the Before was taken, then its results are `no_before` and the other pages are compared normally.
 
-**F6 Reviewing a result: the view, Ignore, Accept.** Code: `Results`, `Versions`, the Results tab of `Admin\Screen`, `assets/map.js`, `Rest`.
+**F6 Reviewing a result: the view, Ignore, Accept.** Code: `Results`, `Versions`, `Admin\ResultsTab`, `assets/map.js`, `Rest`.
 
 *The Results tab* shows, above the list, what changed on the site between the Before and the check, from two version snapshots: the check's, and the oldest Before's among the pages that have a `check` row (pages can have Befores of different dates after "Take Before" on one row or Accept on one page). The text is "Since the Before (taken <date>): <name> <from> → <to>; …", or "Since the oldest Before (taken <date>): …" when those dates differ, with plugins or a theme switched on or off named as such, or "Nothing was updated between the Before and this check." The list has one row per watched page and width in use: address, width, result label, number of differences, when checked, and "View". A page and width with no `check` row (the page was added, or its Before retaken, after the last check) shows "Not checked yet" in place of a result; it is not a stored result, it is left out of every count below, and it does not stop the green header line. A row whose page has a `post_id`, and whose post was modified after the Before was taken, adds "This page was edited after the Before was taken, so some changes are expected." Above the list: "Accept all as the new Before". Empty state (a Before, no check yet): "No check yet. Run your updates, then press Check now."
 
@@ -372,7 +372,7 @@ WP-CLI (a person at the shell counts as the owner). There is no command that run
 
 ## 9. Design
 
-- **Components** (19, one job each; CORE excluded): `Lifecycle` (activation, the table, migrations, uninstall, multisite), `Pages` (the watched pages and their ignore lists), `CaptureMode` (check mode on a capture request, F2), `Runs` (the active run: start, expiry, finish, cancel), `CaptureSchema` (checks a posted capture and refuses one outside the limits), `CaptureStore` (the table: staged rows, commit, delete), `Versions` (the version snapshot and the list of what changed between two), `Comparer` (two captures to differences and a result; no database access), `Stability` (two passes to the list of parts that change by themselves), `Results` (reading the last check, comparing again, Accept), `Rest` (the routes), `Admin\Screen` (the two tabs and the view), `Status` (header, Site Health, diagnostics content), `Cli`, `assets/runner.js` (the run loop), `assets/frame.js` (pre-check, frame load and settling for one item), `assets/collector.js` (a document to a capture; no network), `assets/map.js` (the layout map), `assets/capture-head.js` (the source of the inline script `CaptureMode` prints).
+- **Components** (19, one job each; CORE excluded): `Lifecycle` (activation, the table, migrations, uninstall, multisite), `Pages` (the watched pages and their ignore lists), `CaptureMode` (check mode on a capture request, F2), `Runs` (the active run: start, expiry, finish, cancel), `CaptureSchema` (checks a posted capture and refuses one outside the limits), `CaptureStore` (the table: staged rows, commit, delete), `Versions` (the version snapshot and the list of what changed between two), `Comparer` (two captures to differences and a result; no database access), `Stability` (two passes to the list of parts that change by themselves), `Results` (reading the last check, comparing again, Accept), `Rest` (the routes), `Admin\Screen` (the shell and the Pages tab), `Admin\ResultsTab` (the Results tab and later the view of one result), `Status` (header, Site Health, diagnostics content), `Cli`, `assets/runner.js` (the run loop), `assets/frame.js` (pre-check, frame load and settling for one item), `assets/collector.js` (a document to a capture; no network), `assets/map.js` (the layout map), `assets/capture-head.js` (the source of the inline script `CaptureMode` prints).
 - **CORE:** C1, C2, C3, C4, C6, C8, C12. Not used: C5 (there is no background job: the work happens in the owner's browser, one request at a time), C7 (there is no outside call), C13 (no personal data is stored, §13). How CORE reaches this repo is settled when the repo is created. No third-party library is bundled.
 - **Comparison runs on the server, in PHP,** when a capture is saved, so results are stored, WP-CLI can list them, and `Comparer` is tested with PHPUnit on stored captures. The browser only reads pages and draws.
 - **Data.**
@@ -426,9 +426,10 @@ While a run is active, every route that changes something other than the run its
 | `src/Comparer.php` | F4, F5, F6 (comparing again) | administrator |
 | `src/Versions.php` | F4, F5, F6, F7 (header) | administrator |
 | `src/Results.php` | F6, F7 | administrator |
+| `src/Admin/ResultsTab.php` | F6, F7 | administrator |
 | `assets/runner.js`, `assets/frame.js`, `assets/collector.js` | F3, F4, F5 | administrator |
 | `assets/map.js` | F6 | administrator |
-| `src/Admin/Screen.php`, `src/Status.php` | F1, F4, F6, F7 | administrator, subscriber (refused) |
+| `src/Admin/Screen.php`, `src/Admin/ResultsTab.php`, `src/Status.php` | F1, F4, F6, F7 | administrator, subscriber (refused) |
 | `src/Rest.php` | F1, F3 to F7 | administrator, subscriber and logged-out (refused) |
 | `src/Cli.php` | F7 | shell user |
 | `src/Lifecycle.php` | §14 | administrator, network administrator |

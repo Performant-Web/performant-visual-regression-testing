@@ -104,6 +104,7 @@ class RestTest extends WP_UnitTestCase {
 		$run = str_repeat( 'a', 32 );
 		return array(
 			array( 'GET', '/pages', array() ),
+			array( 'GET', '/results', array() ),
 			array( 'POST', '/pages', array( 'url' => '/x/' ) ),
 			array( 'DELETE', '/pages/1', array() ),
 			array( 'POST', '/runs', array( 'type' => 'before' ) ),
@@ -254,5 +255,11 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 201, $res->get_status() );
 		$this->assertArrayHasKey( 'items', $res->get_data() );
 		$this->assertSame( 1, $res->get_data()['items'][0]['passes'] );
+	}
+
+	public function test_results_with_no_check_is_200(): void {
+		$res = $this->call( 'GET', '/results' );
+		$this->assertSame( 200, $res->get_status() );
+		$this->assertSame( array( 'rows', 'counts', 'updates' ), array_keys( $res->get_data() ) );
 	}
 }
