@@ -136,8 +136,28 @@ final class Screen {
 			self::busy( $run );
 		} else {
 			echo '<p><button type="button" class="button button-primary" data-perfvrt-run="before">' . esc_html__( 'Take the Before', 'performant-visual-regression-testing' ) . '</button> ';
+			self::check_button();
 			echo '<a class="button" href="' . esc_url( admin_url( 'update-core.php' ) ) . '">' . esc_html__( 'Go to Updates', 'performant-visual-regression-testing' ) . '</a></p>';
 		}
+	}
+
+	/**
+	 * "Check now" (F5): disabled, with the reason, while no width in use has an `ok` Before.
+	 */
+	private static function check_button(): void {
+		$ready = false;
+		foreach ( self::before_rows() as $widths ) {
+			foreach ( $widths as $row ) {
+				$ready = $ready || 'ok' === $row['state'];
+			}
+		}
+		$label = esc_html__( 'Check now', 'performant-visual-regression-testing' );
+		if ( $ready ) {
+			echo '<button type="button" class="button button-primary" data-perfvrt-run="check">' . $label . '</button> '; // phpcs:ignore WordPress.Security.EscapeOutput
+			return;
+		}
+		echo '<button type="button" class="button button-primary" data-perfvrt-run="check" disabled aria-describedby="perfvrt-check-reason">' . $label . '</button> '; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<span id="perfvrt-check-reason">' . esc_html__( 'Take the Before first.', 'performant-visual-regression-testing' ) . '</span> ';
 	}
 
 	/**
