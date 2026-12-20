@@ -387,7 +387,7 @@ WP-CLI (a person at the shell counts as the owner). There is no command that run
 | Settings: the widths in use | option `perfvrt_settings` (autoload off) | both | yes unless "Keep data" |
 | Schema version | option `perfvrt_db_version` (autoload on; CORE C12) | set on activation | yes |
 | Keep data on uninstall | option `perfvrt_keep_data` (autoload off) | off | yes |
-| Event log (one entry per finished run) | CORE C6, 30 days, cap 1,000 | empty | yes unless "Keep data" |
+| Event log (one entry per finished run) | CORE C6 (`src/Core/Events.php`), option `perfvrt_log` (autoload off), 30 days, cap 1,000 | empty | yes unless "Keep data" |
 
 No transient is used. Table `{prefix}perfvrt_captures`: `id` BIGINT UNSIGNED primary key; `page_id` INT UNSIGNED; `width` VARCHAR(10) (`desktop`, `phone`); `kind` VARCHAR(12) (`before`, `check`, `before_new`, `check_new`); `run_id` CHAR(32); `taken` DATETIME (UTC); `state` VARCHAR(12) (F3's states: `ok`, `off_site`, `unreachable`, `timeout`, `redirected`, `http_error`, `blocked`, `not_marked`, `rejected`); `http_status` SMALLINT UNSIGNED, null; `result` VARCHAR(12), null (F5's results; `check` and `check_new` rows); `diff_count` INT UNSIGNED, default 0; `parts` INT UNSIGNED, default 0 (the capture's number of parts); `skipped` INT UNSIGNED, default 0 (the number of keys in `skip`, `@page` not counted); `data` LONGTEXT, null (the capture as JSON); `skip` LONGTEXT, null (a JSON list of keys; `before` and `before_new` rows); `diff` LONGTEXT, null (a JSON list of differences, each `{ kind, key, name, prop, from, to, inside }`; F5 says what each kind puts in them). Unique key `slot` (`page_id`, `width`, `kind`); keys `kind` (`kind`) and `run` (`run_id`). Lists read every column except `data`, `skip` and `diff`.
 
