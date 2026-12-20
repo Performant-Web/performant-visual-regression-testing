@@ -1,0 +1,255 @@
+<?php
+/**
+ * Every read and write of the captures table (SPEC §9, F4).
+ *
+ * @package Performant\VisualRegression
+ */
+
+namespace Performant\VisualRegression;
+
+use WP_Error;
+
+/**
+ * A run writes staged rows; only a finished run turns them into the Before or the check, so an unfinished
+ * run changes nothing (Must never 7). Every write is by slot (page, width, kind), so the table cannot hold
+ * more than 8 rows per page (Must never 5).
+ */
+final class CaptureStore {
+
+	public const MAX_BYTES = 524288;
+	public const STAGED    = array( 'before_new', 'check_new' );
+	public const WIDTHS    = array( 'desktop', 'phone' );
+	public const STATES    = array( 'ok', 'off_site', 'unreachable', 'timeout', 'redirected', 'http_error', 'blocked', 'not_marked', 'rejected' );
+
+	private const LIST_COLUMNS = 'id, page_id, width, kind, run_id, taken, state, http_status, result, diff_count, parts, skipped';
+
+	/**
+	 * Write one staged row into its slot, replacing what the slot held. One query.
+	 *
+	 * @param array<string, mixed> $row The row: page_id, width, kind, run_id, state and optional the rest.
+	 * @return true|WP_Error
+	 */
+	public static function put_staged( array $row ) {
+		global $wpdb;
+
+		$bad = self::validate( $row );
+		if ( null !== $bad ) {
+			return $bad;
+		}
+
+		$values = array(
+			'page_id'     => (int) $row['page_id'],
+			'width'       => (string) $row['width'],
+			'kind'        => (string) $row['kind'],
+			'run_id'      => (string) $row['run_id'],
+			'taken'       => current_time( 'mysql', true ),
+			'state'       => (string) $row['state'],
+			'http_status' => isset( $row['http_status'] ) ? (int) $row['http_status'] : null,
+			'parts'       => (int) ( $row['parts'] ?? 0 ),
+			'skipped'     => (int) ( $row['skipped'] ?? 0 ),
+			'data'        => $row['data'] ?? null,
+			'skip'        => $row['skip'] ?? null,
+			'result'      => $row['result'] ?? null,
+			'diff'        => $row['diff'] ?? null,
+			'diff_count'  => (int) ( $row['diff_count'] ?? 0 ),
+		);
+
+		$columns = array();
+		$sql     = array();
+		$updates = array();
+		foreach ( $values as $column => $value ) {
+			$literal   = self::literal( $value );
+			$columns[] = "`{$column}`";
+			$sql[]     = $literal;
+			if ( ! in_array( $column, array( 'page_id', 'width', 'kind' ), true ) ) {
+				$updates[] = "`{$column}` = {$literal}";
+			}
+		}
+
+		$query = 'INSERT INTO `' . Lifecycle::table() . '` (' . implode( ', ', $columns ) . ') VALUES (' . implode( ', ', $sql ) . ') ON DUPLICATE KEY UPDATE ' . implode( ', ', $updates );
+		if ( false === $wpdb->query( $query ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our own table; every value is escaped by literal().
+			return self::db_error();
+		}
+		return true;
+	}
+
+	/**
+	 * Turn a finished run's staged rows into the Before (or the check), replacing the old rows of those slots.
+	 * All or nothing: a failure rolls back, so the old Before stays.
+	 *
+	 * @param string   $run_id      The run.
+	 * @param string   $staged_kind `before_new` or `check_new`.
+	 * @param int[]    $page_ids    Pages to commit.
+	 * @param string[] $widths      Widths to commit.
+	 * @return true|WP_Error
+	 */
+	public static function commit( string $run_id, string $staged_kind, array $page_ids, array $widths ) {
+		global $wpdb;
+
+		if ( ! in_array( $staged_kind, self::STAGED, true ) || 1 !== preg_match( '/^[0-9a-f]{32}$/', $run_id ) ) {
+			return new WP_Error( 'perfvrt_bad_row', 'Bad run or kind.', array( 'status' => 400 ) );
+		}
+		$pages = array_values( array_unique( array_map( 'intval', $page_ids ) ) );
+		$wids  = array_values( array_intersect( array_unique( $widths ), self::WIDTHS ) );
+		if ( array() === $pages || array() === $wids ) {
+			return true;
+		}
+
+		$final   = 'before_new' === $staged_kind ? 'before' : 'check';
+		$doomed  = 'before_new' === $staged_kind ? array( 'before', 'check' ) : array( 'check' );
+		$table   = '`' . Lifecycle::table() . '`';
+		$in_page = implode( ',', $pages );
+		$in_wid  = implode( ',', array_map( array( self::class, 'literal' ), $wids ) );
+		$in_kind = implode( ',', array_map( array( self::class, 'literal' ), $doomed ) );
+		$run     = self::literal( $run_id );
+		$staged  = self::literal( $staged_kind );
+		$new     = self::literal( $final );
+
+		$steps = array(
+			'START TRANSACTION',
+			"DELETE FROM {$table} WHERE page_id IN ({$in_page}) AND width IN ({$in_wid}) AND kind IN ({$in_kind})",
+			"UPDATE {$table} SET kind = {$new} WHERE run_id = {$run} AND kind = {$staged} AND page_id IN ({$in_page}) AND width IN ({$in_wid})",
+			'COMMIT',
+		);
+		foreach ( $steps as $query ) {
+			if ( false === $wpdb->query( $query ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our own table; ids are cast, strings escaped.
+				$error = self::db_error();
+				$wpdb->query( 'ROLLBACK' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				return $error;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Delete every staged row whose run is not the given one.
+	 *
+	 * @param string|null $except_run_id A run to keep, or null to delete all staged rows.
+	 * @return int Rows deleted.
+	 */
+	public static function discard_staged( ?string $except_run_id = null ): int {
+		global $wpdb;
+
+		$table = Lifecycle::table();
+		$kinds = implode( ',', array_map( array( self::class, 'literal' ), self::STAGED ) );
+		$where = "kind IN ({$kinds})";
+		if ( null !== $except_run_id ) {
+			$where .= ' AND run_id <> ' . self::literal( $except_run_id );
+		}
+		$deleted = $wpdb->query( "DELETE FROM `{$table}` WHERE {$where}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table; values escaped.
+		return is_int( $deleted ) ? $deleted : 0;
+	}
+
+	/**
+	 * Delete all of a page's rows.
+	 *
+	 * @param int $page_id The page.
+	 */
+	public static function delete_page( int $page_id ): void {
+		global $wpdb;
+		$wpdb->delete( Lifecycle::table(), array( 'page_id' => $page_id ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Nothing to cache.
+	}
+
+	/**
+	 * List rows, without `data`, `skip` and `diff`.
+	 *
+	 * @param array<string, mixed> $where Optional equality filters: page_id, width, kind, run_id.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function rows( array $where = array() ): array {
+		global $wpdb;
+
+		$table = Lifecycle::table();
+		$sql   = 'SELECT ' . self::LIST_COLUMNS . " FROM `{$table}`" . self::where( $where ) . ' ORDER BY page_id, width, kind';
+		$rows  = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our own table; values escaped.
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * One full row, or null.
+	 *
+	 * @param int    $page_id The page.
+	 * @param string $width   desktop or phone.
+	 * @param string $kind    The kind.
+	 * @return array<string, mixed>|null
+	 */
+	public static function get( int $page_id, string $width, string $kind ): ?array {
+		global $wpdb;
+
+		$table = Lifecycle::table();
+		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$table}` WHERE page_id = %d AND width = %s AND kind = %s", $page_id, $width, $kind ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table name.
+		return is_array( $row ) ? $row : null;
+	}
+
+	/**
+	 * The distinct run ids of all rows.
+	 *
+	 * @return string[]
+	 */
+	public static function run_ids(): array {
+		global $wpdb;
+
+		$table = Lifecycle::table();
+		$ids   = $wpdb->get_col( "SELECT DISTINCT run_id FROM `{$table}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table name.
+		return is_array( $ids ) ? array_map( 'strval', $ids ) : array();
+	}
+
+	/**
+	 * Check a row against the allowed kinds, widths, states, run id and size.
+	 *
+	 * @param array<string, mixed> $row The row.
+	 */
+	private static function validate( array $row ): ?WP_Error {
+		$ok = isset( $row['page_id'], $row['width'], $row['kind'], $row['run_id'], $row['state'] )
+			&& in_array( $row['kind'], self::STAGED, true )
+			&& in_array( $row['width'], self::WIDTHS, true )
+			&& in_array( $row['state'], self::STATES, true )
+			&& is_string( $row['run_id'] ) && 1 === preg_match( '/^[0-9a-f]{32}$/', $row['run_id'] );
+		if ( ! $ok ) {
+			return new WP_Error( 'perfvrt_bad_row', 'The capture row is not valid.', array( 'status' => 400 ) );
+		}
+		if ( isset( $row['data'] ) && strlen( (string) $row['data'] ) > self::MAX_BYTES ) {
+			return new WP_Error( 'perfvrt_too_large', 'The capture is too large.', array( 'status' => 413 ) );
+		}
+		return null;
+	}
+
+	/**
+	 * A WHERE clause from equality filters on known columns.
+	 *
+	 * @param array<string, mixed> $where Filters.
+	 */
+	private static function where( array $where ): string {
+		$parts = array();
+		foreach ( array( 'page_id', 'width', 'kind', 'run_id' ) as $column ) {
+			if ( isset( $where[ $column ] ) ) {
+				$parts[] = "`{$column}` = " . self::literal( 'page_id' === $column ? (int) $where[ $column ] : (string) $where[ $column ] );
+			}
+		}
+		return array() === $parts ? '' : ' WHERE ' . implode( ' AND ', $parts );
+	}
+
+	/**
+	 * An SQL literal for a value: NULL, an integer, or an escaped quoted string.
+	 *
+	 * @param mixed $value The value.
+	 */
+	public static function literal( $value ): string {
+		global $wpdb;
+		if ( null === $value ) {
+			return 'NULL';
+		}
+		if ( is_int( $value ) ) {
+			return (string) $value;
+		}
+		return "'" . $wpdb->_real_escape( (string) $value ) . "'";
+	}
+
+	/**
+	 * The last database error as a WP_Error.
+	 */
+	private static function db_error(): WP_Error {
+		global $wpdb;
+		return new WP_Error( 'perfvrt_db_error', (string) $wpdb->last_error, array( 'status' => 500 ) );
+	}
+}
