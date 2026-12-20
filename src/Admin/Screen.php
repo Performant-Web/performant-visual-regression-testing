@@ -56,6 +56,7 @@ final class Screen {
 		$url = plugins_url( 'assets/', PERFVRT_FILE );
 		wp_enqueue_style( 'perfvrt-screen', $url . 'screen.css', array(), PERFVRT_VERSION );
 		wp_enqueue_script( 'perfvrt-screen', $url . 'screen.js', array( 'wp-api-fetch' ), PERFVRT_VERSION, true );
+		self::enqueue_runner( $url );
 		wp_localize_script(
 			'perfvrt-screen',
 			'perfvrtScreen',
@@ -65,6 +66,45 @@ final class Screen {
 				'confirm'   => __( 'Stop watching %s? Its Before and results are deleted.', 'performant-visual-regression-testing' ),
 				'failed'    => __( 'That did not work. Reload the screen and try again.', 'performant-visual-regression-testing' ),
 			)
+		);
+	}
+
+	/**
+	 * The run loop and the collector it reads pages with (SPEC F3), on this screen only.
+	 *
+	 * @param string $url The assets folder's address.
+	 */
+	private static function enqueue_runner( string $url ): void {
+		wp_enqueue_script( 'perfvrt-collector', $url . 'collector.js', array(), PERFVRT_VERSION, true );
+		wp_enqueue_script( 'perfvrt-runner', $url . 'runner.js', array( 'perfvrt-collector', 'wp-api-fetch', 'wp-i18n' ), PERFVRT_VERSION, true );
+		wp_set_script_translations( 'perfvrt-runner', 'performant-visual-regression-testing' );
+		wp_add_inline_script( 'perfvrt-runner', 'window.perfvrtRunner = ' . wp_json_encode( self::runner_settings() ) . ';', 'before' );
+	}
+
+	/**
+	 * What the runner needs: the dashboard's origin and F3's three waits, in seconds, each clamped to 1–120.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function runner_settings(): array {
+		$timeouts = array(
+			'precheck' => 30,
+			'load'     => 30,
+			'settle'   => 10,
+		);
+		$filtered = apply_filters( 'perfvrt_timeouts', $timeouts );
+		$filtered = is_array( $filtered ) ? $filtered : array();
+		foreach ( $timeouts as $name => $default ) {
+			$value             = isset( $filtered[ $name ] ) && is_numeric( $filtered[ $name ] ) ? (int) $filtered[ $name ] : $default;
+			$timeouts[ $name ] = max( 1, min( 120, $value ) );
+		}
+		$parts  = wp_parse_url( admin_url() );
+		$parts  = is_array( $parts ) ? $parts : array();
+		$origin = ( $parts['scheme'] ?? 'http' ) . '://' . ( $parts['host'] ?? '' ) . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' );
+		return array(
+			'namespace' => Rest::NAMESPACE,
+			'origin'    => $origin,
+			'timeouts'  => $timeouts,
 		);
 	}
 
