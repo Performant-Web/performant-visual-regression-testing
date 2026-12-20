@@ -7,7 +7,10 @@
 
 namespace Performant\VisualRegression\Tests;
 
+use Performant\VisualRegression\Lifecycle;
+use Performant\VisualRegression\Pages;
 use Performant\VisualRegression\Status;
+use Performant\VisualRegression\Versions;
 use WP_UnitTestCase;
 
 /**
@@ -60,5 +63,153 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertSame( 'http_error', Status::page_result( array( 'same', 'http_error' ) ) );
 		$this->assertSame( 'changed', Status::page_result( array( 'text_only', 'changed' ) ) );
 		$this->assertSame( 'same', Status::page_result( array( 'same' ) ) );
+	}
+
+	private const BEFORE = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+	private const CHECK  = 'cccccccccccccccccccccccccccccccc';
+
+	private function fresh(): void {
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::table() . '`' ); // phpcs:ignore WordPress.DB
+		foreach ( array( 'perfvrt_pages', 'perfvrt_state', 'perfvrt_snapshots', 'perfvrt_settings' ) as $option ) {
+			delete_option( $option );
+		}
+		Lifecycle::install_site();
+		Pages::add( home_url( '/about/' ) );
+		$this->snapshots();
+	}
+
+	public function tear_down() {
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::table() . '`' ); // phpcs:ignore WordPress.DB
+		add_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		add_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		parent::tear_down();
+	}
+
+	private function row( int $page, string $width, string $kind, array $extra = array() ): void {
+		global $wpdb;
+		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			Lifecycle::table(),
+			array_merge(
+				array(
+					'page_id' => $page,
+					'width'   => $width,
+					'kind'    => $kind,
+					'run_id'  => 'check' === $kind ? self::CHECK : self::BEFORE,
+					'taken'   => 'check' === $kind ? '2026-03-06 10:00:00' : '2026-03-05 10:00:00',
+					'state'   => 'ok',
+					'result'  => 'check' === $kind ? 'same' : null,
+				),
+				$extra
+			)
+		);
+	}
+
+	private function snapshots(): void {
+		foreach ( array(
+			self::BEFORE => '2026-03-05 10:00:00',
+			self::CHECK  => '2026-03-06 10:00:00',
+		) as $run => $taken ) {
+			$snap          = Versions::snapshot();
+			$snap['taken'] = $taken;
+			Versions::store( $run, $snap );
+		}
+	}
+
+	private function assert_header( string $colour, string $text ): void {
+		$this->assertSame(
+			array(
+				'colour' => $colour,
+				'text'   => $text,
+			),
+			Status::header()
+		);
+	}
+
+	private function date( string $taken ): string {
+		return (string) wp_date( get_option( 'date_format' ), (int) strtotime( $taken . ' UTC' ) );
+	}
+
+	public function test_line_1_table_error(): void {
+		$this->fresh();
+		update_option( 'perfvrt_state', array( 'table_error' => 'Disk full' ) );
+		$this->assert_header( 'red', "The plugin's table could not be created: Disk full" );
+	}
+
+	public function test_line_2_pages_did_not_load(): void {
+		$this->fresh();
+		$this->row( 1, 'desktop', 'before' );
+		$this->row( 1, 'desktop', 'check', array( 'result' => 'http_error' ) );
+		$this->assert_header( 'red', '1 of 1 pages did not load when checked on ' . $this->date( '2026-03-06 10:00:00' ) . '.' );
+	}
+
+	public function test_line_3_changed_and_the_higher_line_wins(): void {
+		$this->fresh();
+		Pages::add( home_url( '/b/' ) );
+		$this->row( 1, 'desktop', 'before' );
+		$this->row( 1, 'desktop', 'check', array( 'result' => 'changed' ) );
+		$this->assert_header( 'amber', '1 of 1 pages changed since the Before. Review them below.' );
+		$this->row( 2, 'desktop', 'check', array( 'result' => 'timeout' ) );
+		$this->assertSame( 'red', Status::header()['colour'] );
+	}
+
+	public function test_line_4_could_not_be_checked(): void {
+		$this->fresh();
+		$this->row( 1, 'desktop', 'before' );
+		$this->row( 1, 'desktop', 'check', array( 'result' => 'blocked' ) );
+		$this->assert_header( 'amber', '1 of 1 pages could not be checked.' );
+	}
+
+	public function test_line_6_green(): void {
+		$this->fresh();
+		$this->row( 1, 'desktop', 'before' );
+		$this->row( 1, 'desktop', 'check', array( 'result' => 'text_only' ) );
+		$this->assert_header( 'green', 'All 1 pages look the same as the Before (checked ' . $this->date( '2026-03-06 10:00:00' ) . ').' );
+	}
+
+	public function test_line_7_before_and_no_check(): void {
+		$this->fresh();
+		$this->row( 1, 'desktop', 'before' );
+		$this->assert_header( 'grey', 'Before taken ' . $this->date( '2026-03-05 10:00:00' ) . '. Run your updates, then press Check now.' );
+	}
+
+	public function test_line_8_no_before(): void {
+		$this->fresh();
+		$this->assert_header( 'grey', 'No Before yet. Take one while the site looks right, then check after your next update.' );
+	}
+
+	public function test_line_5_updates_since_the_last_capture(): void {
+		$dir = WP_PLUGIN_DIR . '/perfvrt-test-lab';
+		if ( ! is_dir( $dir ) ) {
+			mkdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
+		}
+
+		$write  = static function ( string $version ) use ( $dir ): void {
+			file_put_contents( $dir . '/lab.php', "<?php\n/*\nPlugin Name: Lab Plugin\nVersion: {$version}\n*/\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		};
+		$active = static fn() => array( 'perfvrt-test-lab/lab.php' );
+		add_filter( 'option_active_plugins', $active );
+		$write( '1.0.0' );
+		$this->fresh();
+		$this->row( 1, 'desktop', 'before' );
+		$this->row( 1, 'desktop', 'check' );
+		$this->assertSame( 'green', Status::header()['colour'] );
+		$write( '1.1.0' );
+		$this->assert_header( 'amber', '1 update since your last capture. Check now to see if anything changed.' );
+		remove_filter( 'option_active_plugins', $active );
+		unlink( $dir . '/lab.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+		rmdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+	}
+
+	public function test_a_switched_off_width_does_not_count(): void {
+		$this->fresh();
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'desktop' ) ) );
+		$this->row( 1, 'desktop', 'before' );
+		$this->row( 1, 'desktop', 'check' );
+		$this->row( 1, 'phone', 'check', array( 'result' => 'http_error' ) );
+		$this->assertSame( 'green', Status::header()['colour'] );
 	}
 }
