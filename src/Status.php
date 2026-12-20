@@ -7,6 +7,8 @@
 
 namespace Performant\VisualRegression;
 
+use Performant\VisualRegression\Core\Events;
+
 /**
  * Label and fix for a result. The Pages tab, the Results tab and the status header all use these.
  */
@@ -41,9 +43,10 @@ final class Status {
 	/**
 	 * The status header (SPEC F7): the first line of the table that applies. Counts come from the rows, never stored.
 	 *
+	 * @param array<int, array<string, mixed>>|null $rows The capture rows, when the caller has them already.
 	 * @return array{colour: string, text: string}
 	 */
-	public static function header(): array {
+	public static function header( ?array $rows = null ): array {
 		$state = get_option( 'perfvrt_state', array() );
 		if ( is_array( $state ) && ! empty( $state['table_error'] ) ) {
 			/* translators: %s: the database error. */
@@ -52,7 +55,7 @@ final class Status {
 		$use     = Results::widths();
 		$befores = array();
 		$checks  = array();
-		foreach ( CaptureStore::rows() as $row ) {
+		foreach ( $rows ?? CaptureStore::rows() as $row ) {
 			if ( ! in_array( $row['width'], $use, true ) ) {
 				continue;
 			}
@@ -67,6 +70,182 @@ final class Status {
 			$results[ $page ] = self::page_result( array_map( static fn( $row ) => (string) $row['result'], $rows ) );
 		}
 		return self::header_from( $results, self::latest_taken( $checks ), $befores, $checks );
+	}
+
+	/**
+	 * The support block's lines (SPEC F7, CORE C8): ordered label → value. No page address, no capture text, no user.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function diagnostics(): array {
+		global $wpdb;
+		$quiet = $wpdb->suppress_errors( true ); // A missing table is reported on the Table line.
+		$rows  = CaptureStore::rows();
+		$wpdb->suppress_errors( $quiet );
+		$use    = Results::widths();
+		$before = array_column( array_filter( $rows, static fn( $r ) => 'before' === $r['kind'] && 'ok' === $r['state'] ), 'taken' );
+		$checks = array_filter( $rows, static fn( $r ) => 'check' === $r['kind'] && in_array( $r['width'], $use, true ) );
+		$last   = '';
+		foreach ( $checks as $check ) {
+			$last = max( $last, (string) $check['taken'] );
+		}
+		$header = self::header( $rows );
+		$none   = 'none';
+		$out    = array();
+		$add    = static function ( string $label, string $value ) use ( &$out ): void {
+			$out[ $label ] = $value;
+		};
+
+		$add( __( 'WordPress', 'performant-visual-regression-testing' ), (string) get_bloginfo( 'version' ) );
+		$add( __( 'PHP', 'performant-visual-regression-testing' ), PHP_VERSION );
+		$add( __( 'Database server', 'performant-visual-regression-testing' ), (string) $wpdb->db_server_info() );
+		$add( __( 'Web server', 'performant-visual-regression-testing' ), isset( $_SERVER['SERVER_SOFTWARE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_SOFTWARE'] ) ) : 'unknown' );
+		$add( __( 'Plugin version', 'performant-visual-regression-testing' ), defined( 'PERFVRT_VERSION' ) ? (string) PERFVRT_VERSION : 'unknown' );
+		$add( __( 'Multisite', 'performant-visual-regression-testing' ), is_multisite() ? 'yes' : 'no' );
+		$snapshot = Versions::snapshot();
+		$add( __( 'Theme', 'performant-visual-regression-testing' ), $snapshot['theme']['name'] . ' ' . $snapshot['theme']['version'] . ( null === $snapshot['parent'] ? '' : ' (parent: ' . $snapshot['parent']['name'] . ' ' . $snapshot['parent']['version'] . ')' ) );
+		$add( __( 'Active plugins', 'performant-visual-regression-testing' ), implode( ', ', array_map( static fn( $p ) => $p['name'] . ' ' . $p['version'], $snapshot['plugins'] ) ) );
+		$add( __( 'Watched pages', 'performant-visual-regression-testing' ), (string) count( Pages::all() ) );
+		$add( __( 'Before taken', 'performant-visual-regression-testing' ), array() === $before ? $none : self::utc( (string) min( $before ) ) );
+		$add( __( 'Last check', 'performant-visual-regression-testing' ), '' === $last ? $none : self::utc( $last ) . ': ' . self::per_result( $checks ) );
+		$add( __( 'Widths', 'performant-visual-regression-testing' ), implode( ', ', array_map( static fn( $w, $px ) => $w . ' ' . $px . ' px', array_keys( Runs::widths() ), Runs::widths() ) ) );
+		$add( __( 'Tolerance', 'performant-visual-regression-testing' ), Comparer::tolerance() . ' px' );
+		$add( __( 'Caps', 'performant-visual-regression-testing' ), sprintf( '%d pages, %d parts, %d bytes, %d differences, %d ignored parts per page', Pages::max_pages(), CaptureSchema::MAX_PARTS, CaptureSchema::MAX_BYTES, Comparer::MAX_LINES, Pages::MAX_IGNORES ) );
+		$add( __( 'Home and dashboard on the same host', 'performant-visual-regression-testing' ), self::same_host() ? 'yes' : 'no' );
+		$add( __( 'Table', 'performant-visual-regression-testing' ), self::table_line() );
+		$add( __( 'Run active', 'performant-visual-regression-testing' ), self::run_line() );
+		$add( __( 'Status', 'performant-visual-regression-testing' ), $header['colour'] . ': ' . $header['text'] );
+		$add( __( 'Last log lines', 'performant-visual-regression-testing' ), self::log_lines() );
+		return $out;
+	}
+
+	/**
+	 * The diagnostics as pasteable text.
+	 */
+	public static function diagnostics_text(): string {
+		$version = defined( 'PERFVRT_VERSION' ) ? (string) PERFVRT_VERSION : '';
+		$lines   = array( trim( 'Performant Visual Regression Testing ' . $version ) );
+		foreach ( self::diagnostics() as $label => $value ) {
+			$lines[] = $label . ': ' . $value;
+		}
+		return implode( "\n", $lines );
+	}
+
+	/**
+	 * Add our section to Site Health → Info (filter `debug_information`).
+	 *
+	 * @param array<string, mixed> $info The sections.
+	 * @return array<string, mixed>
+	 */
+	public static function site_health( array $info ): array {
+		$fields = array();
+		foreach ( self::diagnostics() as $label => $value ) {
+			$fields[ sanitize_title( $label ) ] = array(
+				'label'   => $label,
+				'value'   => $value,
+				'private' => false,
+			);
+		}
+		$info['performant-visual-regression-testing'] = array(
+			'label'  => 'Performant Visual Regression Testing',
+			'fields' => $fields,
+		);
+		return $info;
+	}
+
+	/**
+	 * A stored UTC time as `Y-m-d H:i`.
+	 *
+	 * @param string $taken A stored `taken` value.
+	 */
+	private static function utc( string $taken ): string {
+		return gmdate( 'Y-m-d H:i', (int) strtotime( $taken . ' UTC' ) );
+	}
+
+	/**
+	 * "same 2, changed 1": pages per result among check rows.
+	 *
+	 * @param array<int, array<string, mixed>> $checks The check rows of the widths in use.
+	 */
+	private static function per_result( array $checks ): string {
+		$by_page = array();
+		foreach ( $checks as $row ) {
+			$by_page[ (int) $row['page_id'] ][] = (string) $row['result'];
+		}
+		$counts = array();
+		foreach ( $by_page as $results ) {
+			$result            = self::page_result( $results );
+			$counts[ $result ] = ( $counts[ $result ] ?? 0 ) + 1;
+		}
+		return self::count_words( $counts );
+	}
+
+	/**
+	 * Counts in F5's order, non-zero only.
+	 *
+	 * @param array<string, int> $counts Result → count.
+	 */
+	private static function count_words( array $counts ): string {
+		$words = array();
+		foreach ( self::RESULTS as $result ) {
+			if ( ! empty( $counts[ $result ] ) ) {
+				$words[] = $result . ' ' . (int) $counts[ $result ];
+			}
+		}
+		return implode( ', ', $words );
+	}
+
+	/**
+	 * Whether the home and dashboard addresses share scheme, host and port.
+	 */
+	private static function same_host(): bool {
+		$key = static function ( string $url ): string {
+			$p = wp_parse_url( $url );
+			return strtolower( ( $p['scheme'] ?? '' ) . '://' . ( $p['host'] ?? '' ) . ':' . ( $p['port'] ?? ( 'https' === ( $p['scheme'] ?? '' ) ? 443 : 80 ) ) );
+		};
+		return $key( home_url() ) === $key( admin_url() );
+	}
+
+	/**
+	 * The table's row count and stored bytes, or "missing" (one query).
+	 */
+	private static function table_line(): string {
+		global $wpdb;
+		$table = Lifecycle::table();
+		$show  = $wpdb->suppress_errors( true );
+		$stats = $wpdb->get_row( "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(data)),0)+COALESCE(SUM(LENGTH(skip)),0)+COALESCE(SUM(LENGTH(diff)),0) AS bytes FROM `{$table}`", ARRAY_N ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table; one read.
+		$wpdb->suppress_errors( $show );
+		if ( ! is_array( $stats ) ) {
+			$state = get_option( 'perfvrt_state', array() );
+			$error = is_array( $state ) && ! empty( $state['table_error'] ) ? ' (' . $state['table_error'] . ')' : '';
+			return 'missing, 0 rows' . $error;
+		}
+		return sprintf( '%d rows, %d bytes', (int) $stats[0], (int) $stats[1] );
+	}
+
+	/**
+	 * Whether a run is active, with its type and start (no user).
+	 */
+	private static function run_line(): string {
+		$run = Runs::active();
+		return null === $run ? 'no' : sprintf( 'yes (%s, started %s UTC)', (string) $run['type'], gmdate( 'Y-m-d H:i', (int) $run['started'] ) );
+	}
+
+	/**
+	 * The newest 20 log entries, one per line.
+	 */
+	private static function log_lines(): string {
+		$lines = array();
+		foreach ( Events::latest( 20 ) as $entry ) {
+			$data = $entry['data'];
+			if ( 'before' === $entry['kind'] ) {
+				$what = sprintf( '%d pages, %d loaded, %d not loaded, %d s', (int) ( $data['pages'] ?? 0 ), (int) ( $data['loaded'] ?? 0 ), (int) ( $data['not_loaded'] ?? 0 ), (int) ( $data['seconds'] ?? 0 ) );
+			} else {
+				$what = self::count_words( array_map( 'intval', $data ) );
+			}
+			$lines[] = gmdate( 'Y-m-d H:i', $entry['t'] ) . ' ' . $entry['kind'] . ': ' . $what;
+		}
+		return array() === $lines ? 'none' : "\n" . implode( "\n", $lines );
 	}
 
 	/**

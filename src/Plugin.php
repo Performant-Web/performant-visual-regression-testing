@@ -33,6 +33,7 @@ final class Plugin {
 		Rest::register();
 		Admin\Screen::register();
 		Cli::register();
+		add_filter( 'debug_information', array( Status::class, 'site_health' ) );
 
 		/**
 		 * Fires once the plugin has booted.
