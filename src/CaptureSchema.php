@@ -149,7 +149,8 @@ final class CaptureSchema {
 		if ( count( array_diff( $keys, self::PART_REQUIRED, self::PART_OPTIONAL ) ) ) {
 			return 'unknown key';
 		}
-		if ( isset( $p['tx'] ) !== isset( $p['tl'] ) || isset( $p['src'] ) !== isset( $p['ok'] ) ) {
+		// isset() treats a present null as absent, so presence is tested with array_key_exists().
+		if ( array_key_exists( 'tx', $p ) !== array_key_exists( 'tl', $p ) || array_key_exists( 'src', $p ) !== array_key_exists( 'ok', $p ) ) {
 			return 'tx needs tl, and src needs ok';
 		}
 		$checks = array(
@@ -165,10 +166,10 @@ final class CaptureSchema {
 			'fs'  => self::num( $p['fs'], 0 ),
 			'fw'  => self::str( $p['fw'], 10 ),
 			'op'  => self::num( $p['op'], 0, 1 ),
-			'tx'  => ! isset( $p['tx'] ) || self::str( $p['tx'], 60 ),
-			'tl'  => ! isset( $p['tl'] ) || ( is_int( $p['tl'] ) && $p['tl'] >= 0 ),
-			'src' => ! isset( $p['src'] ) || self::str( $p['src'], 200 ),
-			'ok'  => ! isset( $p['ok'] ) || is_bool( $p['ok'] ),
+			'tx'  => ! array_key_exists( 'tx', $p ) || self::str( $p['tx'], 60 ),
+			'tl'  => ! array_key_exists( 'tl', $p ) || ( is_int( $p['tl'] ) && $p['tl'] >= 0 ),
+			'src' => ! array_key_exists( 'src', $p ) || self::str( $p['src'], 200 ),
+			'ok'  => ! array_key_exists( 'ok', $p ) || is_bool( $p['ok'] ),
 		);
 		foreach ( $checks as $name => $ok ) {
 			if ( ! $ok ) {
