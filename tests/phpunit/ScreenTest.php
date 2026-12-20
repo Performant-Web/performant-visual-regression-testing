@@ -172,4 +172,43 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 12, $wpdb->num_queries - $before );
 		$this->assertNotSame( '', $html );
 	}
+
+	public function test_runner_settings_follow_the_filter_with_clamping(): void {
+		$this->assertSame(
+			array(
+				'precheck' => 30,
+				'load'     => 30,
+				'settle'   => 10,
+			),
+			Screen::runner_settings()['timeouts']
+		);
+		$filter   = static fn() => array(
+			'precheck' => 0,
+			'load'     => 2,
+			'settle'   => 9999,
+		);
+		add_filter( 'perfvrt_timeouts', $filter );
+		$timeouts = Screen::runner_settings()['timeouts'];
+		remove_filter( 'perfvrt_timeouts', $filter );
+		$this->assertSame(
+			array(
+				'precheck' => 1,
+				'load'     => 2,
+				'settle'   => 120,
+			),
+			$timeouts
+		);
+		$this->assertSame( untrailingslashit( home_url() ), Screen::runner_settings()['origin'] );
+	}
+
+	public function test_scripts_are_enqueued_on_our_screen_only(): void {
+		Screen::add_menu();
+		$hook = get_plugin_page_hookname( Screen::SLUG, 'tools.php' );
+		Screen::enqueue( 'index.php' );
+		$this->assertFalse( wp_script_is( 'perfvrt-runner', 'enqueued' ) );
+		Screen::register();
+		Screen::enqueue( $hook );
+		$this->assertTrue( wp_script_is( 'perfvrt-collector', 'enqueued' ) );
+		$this->assertTrue( wp_script_is( 'perfvrt-runner', 'enqueued' ) );
+	}
 }

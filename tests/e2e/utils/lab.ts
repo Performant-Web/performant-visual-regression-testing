@@ -16,6 +16,7 @@ export function lab( action: 'on' | 'off' ): void {
 	removeLabPlugin();
 	wpCli( 'option delete vrtlab_break' );
 	wpCli( 'option delete vrtlab_posts' );
+	wpCli( 'option delete vrtlab_timeouts' );
 }
 
 /** The lab switch: none, gone, shift, css, error, image, text, nudge, nudge3 or 500. */
@@ -24,6 +25,21 @@ export function setBreak( value: string ): void {
 		throw new Error( `Not a lab switch value: ${ value }` );
 	}
 	wpCli( `option update vrtlab_break ${ value }` );
+}
+
+/** The lab's waits for the runner, in seconds: `{ load: 2 }`. An empty object puts the defaults back. */
+export function setTimeouts( timeouts: Partial< Record< 'precheck' | 'load' | 'settle', number > > ): void {
+	if ( Object.keys( timeouts ).length === 0 ) {
+		wpCli( 'option delete vrtlab_timeouts' );
+		return;
+	}
+	const pairs = Object.entries( timeouts ).map( ( [ name, seconds ] ) => {
+		if ( ! /^(precheck|load|settle)$/.test( name ) || ! Number.isInteger( seconds ) ) {
+			throw new Error( `Not a timeout: ${ name }` );
+		}
+		return `"${ name }"=>${ seconds }`;
+	} );
+	wpCli( `eval 'update_option( "vrtlab_timeouts", array( ${ pairs.join( ',' ) } ) );'` );
 }
 
 /** The lab clock: makes the active run `minutes` older, so its expiry can be tested. */

@@ -206,3 +206,12 @@ function perfvrt_lab_serve(): void {
 }
 
 add_action( 'parse_request', 'perfvrt_lab_serve', 0 );
+
+// The lab drives the public filter: the option `vrtlab_timeouts`, like array( 'load' => 2 ), sets the runner's waits.
+add_filter(
+	'perfvrt_timeouts',
+	static function ( $timeouts ) {
+		$set = get_option( 'vrtlab_timeouts' );
+		return is_array( $set ) ? array_merge( (array) $timeouts, $set ) : $timeouts;
+	}
+);
