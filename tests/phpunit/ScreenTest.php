@@ -1,0 +1,175 @@
+<?php
+/**
+ * Admin\Screen: the shell and the Pages tab.
+ *
+ * @package Performant\VisualRegression
+ */
+
+namespace Performant\VisualRegression\Tests;
+
+use Performant\VisualRegression\Admin\Screen;
+use Performant\VisualRegression\Lifecycle;
+use Performant\VisualRegression\Pages;
+use Performant\VisualRegression\Runs;
+use WP_UnitTestCase;
+
+/**
+ * Covers SPEC F1, F4 and F7 as rendered.
+ */
+class ScreenTest extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$this->drop_table();
+		foreach ( array( 'perfvrt_pages', 'perfvrt_run', 'perfvrt_snapshots', 'perfvrt_settings', 'perfvrt_db_version' ) as $option ) {
+			delete_option( $option );
+		}
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+	}
+
+	public function tear_down() {
+		$this->drop_table();
+		add_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		add_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		parent::tear_down();
+	}
+
+	private function drop_table(): void {
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::table() . '`' ); // phpcs:ignore WordPress.DB
+	}
+
+	private function html(): string {
+		ob_start();
+		Screen::render();
+		return (string) ob_get_clean();
+	}
+
+	private function row( int $page, string $width, string $state, array $extra = array() ): void {
+		global $wpdb;
+		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			Lifecycle::table(),
+			array_merge(
+				array(
+					'page_id' => $page,
+					'width'   => $width,
+					'kind'    => 'before',
+					'run_id'  => str_repeat( 'a', 32 ),
+					'taken'   => '2026-03-05 10:00:00',
+					'state'   => $state,
+				),
+				$extra
+			)
+		);
+	}
+
+	private function parts( int $parts, int $skipped ): array {
+		return array(
+			'parts'   => $parts,
+			'skipped' => $skipped,
+		);
+	}
+
+	public function test_shell_and_fresh_install(): void {
+		$html = $this->html();
+		$this->assertStringContainsString( 'This is a layout check. It compares where each part of a page sits, its size, colours and fonts, and what failed to load. It does not compare the content of images, video, maps or drawings.', $html );
+		$this->assertStringContainsString( 'Checks and the buttons on this screen need JavaScript. You can still read the last results.', $html );
+		$this->assertStringContainsString( 'data-perfvrt-run="before"', $html );
+		$this->assertSame( 1, substr_count( $html, 'data-perfvrt-remove=' ) );
+		$this->assertStringContainsString( esc_url( home_url( '/' ) ), $html );
+		$this->assertStringContainsString( 'No Before yet', $html );
+		$this->assertStringContainsString( 'Page address', $html );
+	}
+
+	public function test_empty_state(): void {
+		Lifecycle::ensure_site();
+		Pages::remove( 1 );
+		$this->assertStringContainsString( 'No pages are watched. Add your home page or any other address on this site.', $this->html() );
+	}
+
+	public function test_before_taken_shows_the_older_date(): void {
+		Lifecycle::ensure_site();
+		Pages::ensure_home();
+		$this->row( 1, 'desktop', 'ok', array( 'taken' => '2026-03-05 10:00:00' ) );
+		$this->row( 1, 'phone', 'ok', array( 'taken' => '2026-03-07 10:00:00' ) );
+		$html = $this->html();
+		$this->assertStringContainsString( 'Before taken ' . wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), strtotime( '2026-03-05 10:00:00 UTC' ) ), $html );
+	}
+
+	public function test_bad_state_shows_width_label_and_fix(): void {
+		Lifecycle::ensure_site();
+		Pages::ensure_home();
+		$this->row( 1, 'desktop', 'ok' );
+		$this->row( 1, 'phone', 'timeout' );
+		$html = $this->html();
+		$this->assertStringContainsString( 'Phone: Too slow', $html );
+		$this->assertStringContainsString( 'The page did not finish loading in 30 seconds.', $html );
+		$this->assertStringNotContainsString( 'Before taken', $html );
+	}
+
+	public function test_skipped_notes(): void {
+		Lifecycle::ensure_site();
+		Pages::ensure_home();
+		$this->row( 1, 'desktop', 'ok', $this->parts( 12, 7 ) );
+		$this->row( 1, 'phone', 'ok', $this->parts( 12, 2 ) );
+		$this->assertStringContainsString( 'Most of this page changes by itself, so a check can tell you little about it.', $this->html() );
+
+		global $wpdb;
+		$wpdb->update( Lifecycle::table(), array( 'skipped' => 3 ), array( 'width' => 'desktop' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$this->assertStringContainsString( '3 of 12 parts change by themselves and are left out', $this->html() );
+	}
+
+	public function test_busy_hides_add_and_remove(): void {
+		Lifecycle::ensure_site();
+		Pages::ensure_home();
+		$user = self::factory()->user->create( array( 'display_name' => 'Ada' ) );
+		Runs::start( 'before', null, $user );
+		$html = $this->html();
+		$this->assertStringContainsString( 'A run started by Ada at', $html );
+		$this->assertStringContainsString( 'Cancel that run', $html );
+		$this->assertStringNotContainsString( 'data-perfvrt-add', $html );
+		$this->assertStringNotContainsString( 'data-perfvrt-remove', $html );
+		$this->assertStringNotContainsString( 'Take Before', $html );
+		$this->assertStringNotContainsString( 'Take the Before', $html );
+	}
+
+	public function test_menu_is_under_tools_and_subscribers_cannot_open_it(): void {
+		global $menu, $submenu, $_wp_submenu_nopriv, $_registered_pages, $_parent_pages;
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$submenu = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride
+		Screen::add_menu();
+		$slugs = array_column( $submenu['tools.php'] ?? array(), 2 );
+		$this->assertContains( Screen::SLUG, $slugs );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$submenu = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride
+		Screen::add_menu();
+		$this->assertNotContains( Screen::SLUG, array_column( $submenu['tools.php'] ?? array(), 2 ) );
+	}
+
+	public function test_expired_run_is_discarded_on_open(): void {
+		Lifecycle::ensure_site();
+		Pages::ensure_home();
+		$user = self::factory()->user->create();
+		Runs::start( 'before', null, $user );
+		$run         = get_option( Runs::OPTION );
+		$run['last'] = time() - Runs::EXPIRES - 5;
+		update_option( Runs::OPTION, $run );
+		$this->row( 1, 'desktop', 'ok', array( 'kind' => 'before_new' ) );
+		$this->html();
+		$this->assertFalse( get_option( Runs::OPTION ) );
+		$this->assertSame( array(), \Performant\VisualRegression\CaptureStore::rows( array( 'kind' => 'before_new' ) ) );
+	}
+
+	public function test_query_budget(): void {
+		Lifecycle::ensure_site();
+		Pages::ensure_home();
+		global $wpdb;
+		$before = $wpdb->num_queries;
+		$html   = $this->html();
+		$this->assertLessThanOrEqual( 12, $wpdb->num_queries - $before );
+		$this->assertNotSame( '', $html );
+	}
+}
