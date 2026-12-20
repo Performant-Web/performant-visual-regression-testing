@@ -186,7 +186,9 @@ check_phpstan() { # check_phpstan [FILE...]
 check_eslint() {
 	local what="$*" errors warnings first
 	[ $# -eq 1 ] || what="$# files"
-	if [ -z "$(git ls-files -co --exclude-standard -- 'assets/**/*.js')" ]; then
+	# A plain pathspec's * crosses /, so 'assets/*.js' also matches nested scripts;
+	# 'assets/**/*.js' would not match scripts directly under assets/.
+	if [ -z "$(git ls-files -co --exclude-standard -- 'assets/*.js')" ]; then
 		skip ESLint "no JavaScript yet"
 		return 0
 	fi
