@@ -1,0 +1,25 @@
+/* The visual lab's stylesheet (SPEC §12). Every box has a fixed size, so no number depends on glyph metrics. */
+@font-face { font-family: vrtlab; src: url("{{font}}") format("woff2"); font-display: block; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: vrtlab, sans-serif; font-size: 16px; color: rgb(30, 30, 30); background: rgb(255, 255, 255); }
+.site-header { height: 80px; background: rgb(0, 60, 120); padding: 8px; }
+.site-header img { display: block; width: 64px; height: 64px; }
+main { display: block; }
+main h1 { height: 60px; margin: 0; padding: 10px; overflow: hidden; font-size: 24px; }
+.columns { display: flex; height: 900px; }
+.col-a, .col-b { flex: 1 1 0; height: 900px; padding: 10px; overflow: hidden; }
+.col-a { background: rgb(240, 240, 255); }
+.col-b { background: rgb(240, 255, 240); }
+.col-a p, .col-b p { height: 100px; margin: 0; overflow: hidden; }
+.cta-box { width: 300px; height: 100px; padding: 20px; background: rgb(255, 240, 200); }
+.cta { display: block; width: 160px; height: 40px; line-height: 40px; text-align: center; background: rgb(200, 0, 0); color: rgb(255, 255, 255); }
+.site-footer { height: 100px; padding: 10px; background: rgb(60, 60, 60); color: rgb(255, 255, 255); overflow: hidden; }
+.promo { display: block; background: rgb(255, 200, 200); }
+#clock { height: 30px; overflow: hidden; }
+.notice-bar { height: 40px; background: rgb(255, 255, 0); }
+.grid { width: 1200px; overflow: hidden; }
+.cell { float: left; width: 20px; height: 20px; }
+.gap { height: 5000px; }
+#reveal { height: 200px; margin-top: 2000px; background: rgb(200, 255, 255); }
+@media (max-width: 599px) { .columns { display: block; height: auto; } .col-a, .col-b { flex: none; width: 100%; } }
