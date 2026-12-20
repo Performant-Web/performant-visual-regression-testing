@@ -180,7 +180,7 @@ Nothing else about the page changes. Requests the page's own scripts make afterw
 - [ ] Given a capture request, then the response has WordPress's no-cache headers.
 - [ ] Given a run whose `last` time is 11 minutes old (the lab clock), when its id is sent as the parameter by the logged-in administrator, then the page is the normal logged-in page with no marker.
 
-**F3 One capture, in the owner's browser.** Code: `assets/runner.js` (the loop), `assets/collector.js` (reading a page into a capture). Started by F4 or F5, which get the run's items from `POST /runs`: one item per watched page and width, with the page's capture address (the page address plus `perfvrt_capture=<run id>`). The runner works through the items one at a time, in page then width order, in one frame shown in a "Checking…" panel with the progress line "<n> of <total>: <path> (<width>)" and a Cancel button.
+**F3 One capture, in the owner's browser.** Code: `assets/runner.js` (the loop), `assets/frame.js` (pre-check, frame load, settling), `assets/collector.js` (reading a page into a capture). Started by F4 or F5, which get the run's items from `POST /runs`: one item per watched page and width, with the page's capture address (the page address plus `perfvrt_capture=<run id>`). The runner works through the items one at a time, in page then width order, in one frame shown in a "Checking…" panel with the progress line "<n> of <total>: <path> (<width>)" and a Cancel button.
 
 *Pre-check, once per watched page per run.* The runner requests the capture address with `fetch` (same-origin credentials, `redirect: 'manual'`, no cache). A redirect is never followed: the browser hands back a response of type `opaqueredirect`, with no status, headers or target (§16), and that is all the runner needs to know. The runner sets the state for all of that page's items from the first line that applies; with any state but `ok`, no frame is loaded for that page:
 
@@ -372,7 +372,7 @@ WP-CLI (a person at the shell counts as the owner). There is no command that run
 
 ## 9. Design
 
-- **Components** (18, one job each; CORE excluded): `Lifecycle` (activation, the table, migrations, uninstall, multisite), `Pages` (the watched pages and their ignore lists), `CaptureMode` (check mode on a capture request, F2), `Runs` (the active run: start, expiry, finish, cancel), `CaptureSchema` (checks a posted capture and refuses one outside the limits), `CaptureStore` (the table: staged rows, commit, delete), `Versions` (the version snapshot and the list of what changed between two), `Comparer` (two captures to differences and a result; no database access), `Stability` (two passes to the list of parts that change by themselves), `Results` (reading the last check, comparing again, Accept), `Rest` (the routes), `Admin\Screen` (the two tabs and the view), `Status` (header, Site Health, diagnostics content), `Cli`, `assets/runner.js` (the run loop), `assets/collector.js` (a document to a capture; no network), `assets/map.js` (the layout map), `assets/capture-head.js` (the source of the inline script `CaptureMode` prints).
+- **Components** (19, one job each; CORE excluded): `Lifecycle` (activation, the table, migrations, uninstall, multisite), `Pages` (the watched pages and their ignore lists), `CaptureMode` (check mode on a capture request, F2), `Runs` (the active run: start, expiry, finish, cancel), `CaptureSchema` (checks a posted capture and refuses one outside the limits), `CaptureStore` (the table: staged rows, commit, delete), `Versions` (the version snapshot and the list of what changed between two), `Comparer` (two captures to differences and a result; no database access), `Stability` (two passes to the list of parts that change by themselves), `Results` (reading the last check, comparing again, Accept), `Rest` (the routes), `Admin\Screen` (the two tabs and the view), `Status` (header, Site Health, diagnostics content), `Cli`, `assets/runner.js` (the run loop), `assets/frame.js` (pre-check, frame load and settling for one item), `assets/collector.js` (a document to a capture; no network), `assets/map.js` (the layout map), `assets/capture-head.js` (the source of the inline script `CaptureMode` prints).
 - **CORE:** C1, C2, C3, C4, C6, C8, C12. Not used: C5 (there is no background job: the work happens in the owner's browser, one request at a time), C7 (there is no outside call), C13 (no personal data is stored, §13). How CORE reaches this repo is settled when the repo is created. No third-party library is bundled.
 - **Comparison runs on the server, in PHP,** when a capture is saved, so results are stored, WP-CLI can list them, and `Comparer` is tested with PHPUnit on stored captures. The browser only reads pages and draws.
 - **Data.**
@@ -426,7 +426,7 @@ While a run is active, every route that changes something other than the run its
 | `src/Comparer.php` | F4, F5, F6 (comparing again) | administrator |
 | `src/Versions.php` | F4, F5, F6, F7 (header) | administrator |
 | `src/Results.php` | F6, F7 | administrator |
-| `assets/runner.js`, `assets/collector.js` | F3, F4, F5 | administrator |
+| `assets/runner.js`, `assets/frame.js`, `assets/collector.js` | F3, F4, F5 | administrator |
 | `assets/map.js` | F6 | administrator |
 | `src/Admin/Screen.php`, `src/Status.php` | F1, F4, F6, F7 | administrator, subscriber (refused) |
 | `src/Rest.php` | F1, F3 to F7 | administrator, subscriber and logged-out (refused) |
@@ -443,7 +443,7 @@ While a run is active, every route that changes something other than the run its
 | Saving one capture (`POST /runs/<run>/captures`), comparison included | 8 queries of ours or fewer; under 2 seconds at 1,500 parts against 1,500 parts (nightly) | PHPUnit with the `/lab-big/` captures; the perf mu-plugin |
 | `finish`, `accept`, ignoring a part | 12 queries of ours or fewer, plus 4 per watched page | a test on each request |
 | Our screen | 12 queries of ours or fewer; the lists never read `data`, `skip` or `diff`; under 300 ms (nightly) | the lab set at 10 pages |
-| Scripts and styles | only on our screen: `runner.js`, `collector.js` and `map.js` together 15 KB or less, our style 3 KB or less, gzipped | the build's size check |
+| Scripts and styles | only on our screen: `runner.js`, `frame.js`, `collector.js` and `map.js` together 15 KB or less, our style 3 KB or less, gzipped | the build's size check |
 | Stored data | at most 80 rows and 524,288 bytes per capture (§9) | `CaptureStoreTest` |
 | Autoloaded options | under 100 bytes (the schema version only) | autoload test (STANDARDS §4.3) |
 | Background work | none: no scheduled event is registered | the org pain suite's cron snapshot |

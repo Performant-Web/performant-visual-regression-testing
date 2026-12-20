@@ -76,7 +76,8 @@ final class Screen {
 	 */
 	private static function enqueue_runner( string $url ): void {
 		wp_enqueue_script( 'perfvrt-collector', $url . 'collector.js', array(), PERFVRT_VERSION, true );
-		wp_enqueue_script( 'perfvrt-runner', $url . 'runner.js', array( 'perfvrt-collector', 'wp-api-fetch', 'wp-i18n' ), PERFVRT_VERSION, true );
+		wp_enqueue_script( 'perfvrt-frame', $url . 'frame.js', array( 'perfvrt-collector' ), PERFVRT_VERSION, true );
+		wp_enqueue_script( 'perfvrt-runner', $url . 'runner.js', array( 'perfvrt-frame', 'perfvrt-collector', 'wp-api-fetch', 'wp-i18n' ), PERFVRT_VERSION, true );
 		wp_set_script_translations( 'perfvrt-runner', 'performant-visual-regression-testing' );
 		wp_add_inline_script( 'perfvrt-runner', 'window.perfvrtRunner = ' . wp_json_encode( self::runner_settings() ) . ';', 'before' );
 	}

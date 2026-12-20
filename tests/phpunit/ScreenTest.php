@@ -206,9 +206,12 @@ class ScreenTest extends WP_UnitTestCase {
 		$hook = get_plugin_page_hookname( Screen::SLUG, 'tools.php' );
 		Screen::enqueue( 'index.php' );
 		$this->assertFalse( wp_script_is( 'perfvrt-runner', 'enqueued' ) );
+		$this->assertFalse( wp_script_is( 'perfvrt-frame', 'enqueued' ) );
 		Screen::register();
 		Screen::enqueue( $hook );
 		$this->assertTrue( wp_script_is( 'perfvrt-collector', 'enqueued' ) );
 		$this->assertTrue( wp_script_is( 'perfvrt-runner', 'enqueued' ) );
+		$this->assertTrue( wp_script_is( 'perfvrt-frame', 'enqueued' ) );
+		$this->assertContains( 'perfvrt-frame', wp_scripts()->registered['perfvrt-runner']->deps );
 	}
 }
