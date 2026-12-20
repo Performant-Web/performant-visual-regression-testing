@@ -39,6 +39,130 @@ final class Status {
 	}
 
 	/**
+	 * The status header (SPEC F7): the first line of the table that applies. Counts come from the rows, never stored.
+	 *
+	 * @return array{colour: string, text: string}
+	 */
+	public static function header(): array {
+		$state = get_option( 'perfvrt_state', array() );
+		if ( is_array( $state ) && ! empty( $state['table_error'] ) ) {
+			/* translators: %s: the database error. */
+			return self::line( 'red', sprintf( __( "The plugin's table could not be created: %s", 'performant-visual-regression-testing' ), (string) $state['table_error'] ) );
+		}
+		$use     = Results::widths();
+		$befores = array();
+		$checks  = array();
+		foreach ( CaptureStore::rows() as $row ) {
+			if ( ! in_array( $row['width'], $use, true ) ) {
+				continue;
+			}
+			if ( 'before' === $row['kind'] ) {
+				$befores[] = $row;
+			} elseif ( 'check' === $row['kind'] ) {
+				$checks[ (int) $row['page_id'] ][] = $row;
+			}
+		}
+		$results = array();
+		foreach ( $checks as $page => $rows ) {
+			$results[ $page ] = self::page_result( array_map( static fn( $row ) => (string) $row['result'], $rows ) );
+		}
+		return self::header_from( $results, self::latest_taken( $checks ), $befores, $checks );
+	}
+
+	/**
+	 * Lines 2 to 8 of the table.
+	 *
+	 * @param array<int, string>                     $results Page id → page result.
+	 * @param string                                 $checked The newest check's `taken`.
+	 * @param list<array<string, mixed>>             $befores The `before` rows of the widths in use.
+	 * @param array<int, list<array<string, mixed>>> $checks  The `check` rows by page.
+	 * @return array{colour: string, text: string}
+	 */
+	private static function header_from( array $results, string $checked, array $befores, array $checks ): array {
+		$m     = count( $results );
+		$count = static fn( array $of ): int => count( array_filter( $results, static fn( $r ) => in_array( $r, $of, true ) ) );
+		$date  = static fn( string $taken ): string => (string) wp_date( get_option( 'date_format' ), (int) strtotime( $taken . ' UTC' ) );
+		$n     = $count( array( 'unreachable', 'http_error', 'timeout' ) );
+		if ( $n > 0 ) {
+			/* translators: 1: pages that did not load, 2: pages checked, 3: the date of the check. */
+			return self::line( 'red', sprintf( __( '%1$d of %2$d pages did not load when checked on %3$s.', 'performant-visual-regression-testing' ), $n, $m, $date( $checked ) ) );
+		}
+		$n = $count( array( 'changed' ) );
+		if ( $n > 0 ) {
+			/* translators: 1: pages that changed, 2: pages checked. */
+			return self::line( 'amber', sprintf( __( '%1$d of %2$d pages changed since the Before. Review them below.', 'performant-visual-regression-testing' ), $n, $m ) );
+		}
+		$n = $count( array( 'blocked', 'off_site', 'redirected', 'not_marked', 'rejected', 'no_before' ) );
+		if ( $n > 0 ) {
+			/* translators: 1: pages that could not be checked, 2: pages checked. */
+			return self::line( 'amber', sprintf( __( '%1$d of %2$d pages could not be checked.', 'performant-visual-regression-testing' ), $n, $m ) );
+		}
+		$oks = array_values( array_filter( $befores, static fn( $row ) => 'ok' === $row['state'] ) );
+		if ( array() !== $oks ) {
+			$updates = self::updates_since_capture( array_merge( $oks, ...array_values( $checks ) ) );
+			if ( $updates > 0 ) {
+				/* translators: %d: the number of updates. */
+				return self::line( 'amber', sprintf( _n( '%d update since your last capture. Check now to see if anything changed.', '%d updates since your last capture. Check now to see if anything changed.', $updates, 'performant-visual-regression-testing' ), $updates ) );
+			}
+		}
+		if ( $m > 0 ) {
+			/* translators: 1: pages checked, 2: the date of the check. */
+			return self::line( 'green', sprintf( __( 'All %1$d pages look the same as the Before (checked %2$s).', 'performant-visual-regression-testing' ), $m, $date( $checked ) ) );
+		}
+		if ( array() !== $oks ) {
+			$oldest = min( array_map( static fn( $row ) => (string) $row['taken'], $oks ) );
+			/* translators: %s: the date the Before was taken. */
+			return self::line( 'grey', sprintf( __( 'Before taken %s. Run your updates, then press Check now.', 'performant-visual-regression-testing' ), $date( $oldest ) ) );
+		}
+		return self::line( 'grey', __( 'No Before yet. Take one while the site looks right, then check after your next update.', 'performant-visual-regression-testing' ) );
+	}
+
+	/**
+	 * The number of changes between the newest stored snapshot the rows refer to and now.
+	 *
+	 * @param list<array<string, mixed>> $rows `before` and `check` rows.
+	 */
+	private static function updates_since_capture( array $rows ): int {
+		$newest = null;
+		foreach ( $rows as $row ) {
+			$snapshot = Versions::get( (string) $row['run_id'] );
+			if ( null !== $snapshot && ( null === $newest || (string) $snapshot['taken'] > (string) $newest['taken'] ) ) {
+				$newest = $snapshot;
+			}
+		}
+		return null === $newest ? 0 : count( Versions::changes( $newest, Versions::snapshot() ) );
+	}
+
+	/**
+	 * The newest `taken` among the check rows, or an empty string.
+	 *
+	 * @param array<int, list<array<string, mixed>>> $checks The check rows by page.
+	 */
+	private static function latest_taken( array $checks ): string {
+		$newest = '';
+		foreach ( $checks as $rows ) {
+			foreach ( $rows as $row ) {
+				$newest = max( $newest, (string) $row['taken'] );
+			}
+		}
+		return $newest;
+	}
+
+	/**
+	 * One header line.
+	 *
+	 * @param string $colour red, amber, green or grey.
+	 * @param string $text   The header's words.
+	 * @return array{colour: string, text: string}
+	 */
+	private static function line( string $colour, string $text ): array {
+		return array(
+			'colour' => $colour,
+			'text'   => $text,
+		);
+	}
+
+	/**
 	 * The short label of a result.
 	 *
 	 * @param string   $result A stored result or capture state.

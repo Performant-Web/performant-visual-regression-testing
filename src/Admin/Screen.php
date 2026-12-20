@@ -120,11 +120,26 @@ final class Screen {
 
 		echo '<div class="wrap perfvrt-screen"><h1>' . esc_html__( 'Visual Regression Testing', 'performant-visual-regression-testing' ) . '</h1>';
 		echo '<p>' . esc_html__( 'This is a layout check. It compares where each part of a page sits, its size, colours and fonts, and what failed to load. It does not compare the content of images, video, maps or drawings.', 'performant-visual-regression-testing' ) . '</p>';
+		self::header();
 		echo '<noscript><p>' . esc_html__( 'Checks and the buttons on this screen need JavaScript. You can still read the last results.', 'performant-visual-regression-testing' ) . '</p></noscript>';
 		self::actions( $run );
 		$tab = ResultsTab::nav();
 		'results' === $tab ? ResultsTab::render() : self::pages_tab( $run );
 		echo '</div>';
+	}
+
+	/**
+	 * The status header (F7): one coloured line, WordPress's own notice classes.
+	 */
+	private static function header(): void {
+		$header  = Status::header();
+		$classes = array(
+			'red'   => 'notice-error',
+			'amber' => 'notice-warning',
+			'green' => 'notice-success',
+			'grey'  => 'notice-info',
+		);
+		echo '<p class="notice inline ' . esc_attr( $classes[ $header['colour'] ] ?? 'notice-info' ) . ' perfvrt-status" data-perfvrt-status="' . esc_attr( $header['colour'] ) . '">' . esc_html( $header['text'] ) . '</p>';
 	}
 
 	/**

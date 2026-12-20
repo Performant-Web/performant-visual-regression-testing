@@ -78,6 +78,9 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Checks and the buttons on this screen need JavaScript. You can still read the last results.', $html );
 		$this->assertStringContainsString( 'data-perfvrt-run="before"', $html );
 		$this->assertSame( 1, substr_count( $html, 'data-perfvrt-remove=' ) );
+		$this->assertStringContainsString( 'notice-info', $html );
+		$this->assertStringContainsString( 'No Before yet. Take one while the site looks right, then check after your next update.', $html );
+		$this->assertLessThan( strpos( $html, 'data-perfvrt-run="before"' ), strpos( $html, 'perfvrt-status' ) );
 		$this->assertStringContainsString( esc_url( home_url( '/' ) ), $html );
 		$this->assertStringContainsString( 'No Before yet', $html );
 		$this->assertStringContainsString( 'Page address', $html );
@@ -106,7 +109,7 @@ class ScreenTest extends WP_UnitTestCase {
 		$html = $this->html();
 		$this->assertStringContainsString( 'Phone: Too slow', $html );
 		$this->assertStringContainsString( 'The page did not finish loading in 30 seconds.', $html );
-		$this->assertStringNotContainsString( 'Before taken', $html );
+		$this->assertStringNotContainsString( 'Before taken', (string) substr( $html, (int) strpos( $html, '<table' ) ) );
 	}
 
 	public function test_skipped_notes(): void {
