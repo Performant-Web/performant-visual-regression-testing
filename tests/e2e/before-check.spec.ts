@@ -57,6 +57,11 @@ function countKind( kind: string ): number {
 	return Number( wpCli( `eval 'global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM " . ${ NS }\\Lifecycle::table() . " WHERE kind = \\"${ kind }\\"" );'` ).trim() );
 }
 
+/** The newest stored `check` row's id (0 when none); a new check always stores rows with a larger id. */
+function lastCheckId(): number {
+	return Number( wpCli( `eval 'global $wpdb; echo (int) $wpdb->get_var( "SELECT MAX(id) FROM " . ${ NS }\\Lifecycle::table() . " WHERE kind = \\"check\\"" );'` ).trim() );
+}
+
 type Logged = { type: string; url: string; hop: boolean };
 
 /** Every request of the page; `hop` marks the redirect Chromium reports for a manual redirect (nothing is fetched for it). */
@@ -216,5 +221,27 @@ test.describe( 'Before run', () => {
 		expect( rows.filter( ( r ) => r.startsWith( '/lab-break/' ) && r.includes( ' changed ' ) ) ).toHaveLength( 2 );
 		expect( rows.filter( ( r ) => r.startsWith( '/lab-break/' ) && r.endsWith( ' removed' ) ) ).toHaveLength( 2 );
 		expect( rows.filter( ( r ) => ! r.startsWith( '/lab-break/' ) ).every( ( r ) => r.includes( ' same ' ) ) ).toBe( true );
+	} );
+
+	// SPEC §15 question 6: with nothing changed, five checks in a row must all be `same`, or the starting numbers change.
+	test( 'five checks in a row with nothing changed are all same (open question 6)', async ( { page } ) => {
+		test.setTimeout( 10 * 60_000 );
+		watch( [ '/lab-stable/', '/lab-shaky/', '/lab-break/' ] );
+		setBreak( 'none' );
+		await page.goto( OUR_SCREEN as string );
+		await page.getByRole( 'button', { name: 'Take the Before' } ).click();
+		await expect( page.locator( '.perfvrt-pages' ).getByText( /Before taken/ ) ).toHaveCount( 3, { timeout: 90_000 } );
+
+		for ( let check = 1; check <= 5; check++ ) {
+			await expect( page.getByRole( 'button', { name: 'Check now' } ) ).toBeEnabled();
+			const previous = lastCheckId();
+			await page.getByRole( 'button', { name: 'Check now' } ).click();
+			// Each check replaces the stored check rows (six: 3 pages x 2 widths); wait for this check's rows, not a fixed time.
+			await expect.poll( () => lastCheckId(), { timeout: 90_000 } ).toBeGreaterThan( previous );
+			await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toHaveCount( 0, { timeout: 90_000 } );
+			const rows = checkRows();
+			expect( rows, `check ${ check }` ).toHaveLength( 6 );
+			expect( rows.every( ( r ) => r.endsWith( ' same 0' ) ), `check ${ check }: ${ rows.join( ' | ' ) }` ).toBe( true );
+		}
 	} );
 } );
