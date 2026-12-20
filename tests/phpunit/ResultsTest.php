@@ -10,6 +10,7 @@ namespace Performant\VisualRegression\Tests;
 use Performant\VisualRegression\Lifecycle;
 use Performant\VisualRegression\Pages;
 use Performant\VisualRegression\Results;
+use Performant\VisualRegression\Runs;
 use Performant\VisualRegression\Versions;
 use WP_UnitTestCase;
 
@@ -110,6 +111,14 @@ class ResultsTest extends WP_UnitTestCase {
 		$this->assertCount( 2, $out['rows'] );
 		$this->assertSame( 1, $out['counts']['same'] );
 		$this->assertSame( 0, $out['counts']['changed'] );
+	}
+
+	public function test_widths_read_through_runs(): void {
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'phone' ) ) );
+		$this->assertSame( array( 'phone' ), Results::widths() );
+		update_option( 'perfvrt_settings', array( 'widths' => 'tablet' ) );
+		$this->assertSame( array( 'desktop', 'phone' ), Results::widths() );
+		$this->assertSame( array_keys( Runs::widths() ), Results::widths() );
 	}
 
 	public function test_updates_text(): void {

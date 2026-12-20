@@ -381,7 +381,7 @@ final class Rest {
 			return self::bad_settings( 'widths', __( 'Keep at least one width ticked.', 'performant-visual-regression-testing' ) );
 		}
 		$widths = $has_w ? $params['widths'] : null;
-		if ( $has_w && ( ! is_array( $widths ) || array() === $widths || array() !== array_diff( $widths, CaptureStore::WIDTHS ) ) ) {
+		if ( $has_w && ! self::valid_widths( $widths ) ) {
 			return self::bad_settings( 'widths', __( 'Keep at least one width ticked.', 'performant-visual-regression-testing' ) );
 		}
 		if ( $has_k && ! is_bool( $params['keep_data'] ) ) {
@@ -404,6 +404,20 @@ final class Rest {
 			),
 			200
 		);
+	}
+
+	/**
+	 * A non-empty list of known width names. Every element must be a string
+	 * before array_diff() compares it: array_diff() casts elements to strings,
+	 * so a nested array would raise a notice in debug.log.
+	 *
+	 * @param mixed $widths The widths from the request.
+	 */
+	private static function valid_widths( $widths ): bool {
+		return is_array( $widths )
+			&& array() !== $widths
+			&& array_filter( $widths, 'is_string' ) === $widths
+			&& array() === array_diff( $widths, CaptureStore::WIDTHS );
 	}
 
 	/**

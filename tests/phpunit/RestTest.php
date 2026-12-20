@@ -323,7 +323,7 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertCount( 2, Runs::start( 'before', null, $this->admin )['items'] );
 		Runs::cancel();
 
-		foreach ( array( array(), array( 'tablet' ), 'phone' ) as $bad ) {
+		foreach ( array( array(), array( 'tablet' ), 'phone', array( array( 'phone' ) ), array( 1 ) ) as $bad ) {
 			$res = $this->call( 'POST', '/settings', array( 'widths' => $bad ) );
 			$this->assertSame( 400, $res->get_status() );
 			$this->assertSame( 'perfvrt_bad_settings', $res->get_data()['code'] );
@@ -336,10 +336,8 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 'keep_data', $res->get_data()['data']['field'] );
 		$this->assertSame( 200, $this->call( 'POST', '/settings', array( 'keep_data' => true ) )->get_status() );
 		$this->assertTrue( (bool) get_option( 'perfvrt_keep_data' ) );
-		global $wpdb;
 		$this->assertArrayNotHasKey( 'perfvrt_keep_data', wp_load_alloptions( true ) );
 		$this->assertArrayNotHasKey( 'perfvrt_settings', wp_load_alloptions( true ) );
-		$this->assertNotNull( $wpdb );
 	}
 
 	public function test_settings_busy_and_permissions(): void {
