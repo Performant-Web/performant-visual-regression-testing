@@ -27,7 +27,7 @@ final class Lifecycle {
 	/**
 	 * Options (and the table) removed unless "Keep data" is on. Later components add theirs here.
 	 */
-	public const REMOVED_UNLESS_KEPT = array( 'perfvrt_pages', 'perfvrt_snapshots', 'perfvrt_state', 'perfvrt_settings' );
+	public const REMOVED_UNLESS_KEPT = array( 'perfvrt_pages', 'perfvrt_snapshots', 'perfvrt_state', 'perfvrt_settings', 'perfvrt_log' );
 
 	/**
 	 * Hook the parts that run after activation.

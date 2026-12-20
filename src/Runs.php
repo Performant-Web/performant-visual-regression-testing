@@ -7,6 +7,7 @@
 
 namespace Performant\VisualRegression;
 
+use Performant\VisualRegression\Core\Events;
 use WP_Error;
 
 /**
@@ -254,6 +255,7 @@ final class Runs {
 		$state                = is_array( $state ) ? $state : array();
 		$state['last_before'] = time();
 		update_option( 'perfvrt_state', $state, false );
+		Events::record( 'before', $summary );
 		return $summary;
 	}
 
@@ -290,6 +292,7 @@ final class Runs {
 		foreach ( $by_page as $results ) {
 			++$counts[ Status::page_result( $results ) ];
 		}
+		Events::record( 'check', array_filter( $counts ) );
 		do_action( 'perfvrt_check_finished', $counts );
 		return $counts;
 	}

@@ -8,6 +8,7 @@
 namespace Performant\VisualRegression\Tests;
 
 use Performant\VisualRegression\CaptureStore;
+use Performant\VisualRegression\Core\Events;
 use Performant\VisualRegression\Lifecycle;
 use Performant\VisualRegression\Pages;
 use Performant\VisualRegression\Runs;
@@ -34,6 +35,7 @@ class RunsTest extends WP_UnitTestCase {
 		$this->drop_table();
 		delete_option( 'perfvrt_pages' );
 		delete_option( 'perfvrt_run' );
+		delete_option( 'perfvrt_log' );
 		delete_option( 'perfvrt_snapshots' );
 		delete_option( 'perfvrt_settings' );
 		Lifecycle::install_site();
@@ -407,6 +409,31 @@ class RunsTest extends WP_UnitTestCase {
 		$this->assertSame( $before, CaptureStore::get( 1, 'desktop', 'before' ) );
 		$this->assertFalse( get_option( 'perfvrt_run' ) );
 		$this->assertArrayHasKey( 'last_check', get_option( 'perfvrt_state' ) );
+	}
+
+	public function test_finished_runs_write_one_log_entry_each(): void {
+		$r = $this->run_all();
+		Runs::finish( $r['run']['id'] );
+		$log = Events::latest( 10 );
+		$this->assertCount( 1, $log );
+		$this->assertSame( 'before', $log[0]['kind'] );
+		$this->assertSame( 2, $log[0]['data']['pages'] );
+		$this->assertSame( 2, $log[0]['data']['loaded'] );
+		$this->assertSame( 0, $log[0]['data']['not_loaded'] );
+
+		$r      = $this->check_with( 'lab-break-gone' );
+		$counts = Runs::finish( $r['run']['id'] );
+		$log    = Events::latest( 10 );
+		$this->assertCount( 2, $log );
+		$this->assertSame( 'check', $log[0]['kind'] );
+		$this->assertSame( array_filter( $counts ), $log[0]['data'] );
+		$this->assertDoesNotMatchRegularExpression( '#https?://#', wp_json_encode( $log ) );
+	}
+
+	public function test_cancelled_run_writes_no_log_entry(): void {
+		$this->run_all();
+		Runs::cancel();
+		$this->assertSame( array(), Events::latest( 10 ) );
 	}
 
 	public function test_check_finish_incomplete_and_query_budgets(): void {
