@@ -1,0 +1,368 @@
+<?php
+/**
+ * The one active run: start, save, finish, cancel, expire (SPEC F4).
+ *
+ * @package Performant\VisualRegression
+ */
+
+namespace Performant\VisualRegression;
+
+use WP_Error;
+
+/**
+ * Keeps the active run in one option. A run changes nothing that is shown until finish() commits it
+ * (Must never 7); nothing here schedules anything (Must never 6). Permissions are checked by the callers.
+ */
+final class Runs {
+
+	public const OPTION  = 'perfvrt_run';
+	public const EXPIRES = 600;
+
+	private const DEFAULT_PX = array(
+		'desktop' => 1280,
+		'phone'   => 390,
+	);
+
+	/**
+	 * The active run, or null when none runs or the last one expired.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	public static function active(): ?array {
+		$run = self::load();
+		return null !== $run && ( time() - (int) $run['last'] ) <= self::EXPIRES ? $run : null;
+	}
+
+	/**
+	 * Start a run.
+	 *
+	 * @param string     $type     `before` in milestone 1.
+	 * @param int[]|null $page_ids Pages to capture, or null for every watched page.
+	 * @param int        $user_id  The administrator starting it.
+	 * @return array{run: array<string, mixed>, items: array<int, array<string, mixed>>}|WP_Error
+	 */
+	public static function start( string $type, ?array $page_ids, int $user_id ) {
+		if ( 'before' !== $type ) {
+			return new WP_Error( 'perfvrt_bad_type', 'The run type is not supported.', array( 'status' => 400 ) );
+		}
+		$busy = self::active();
+		if ( null !== $busy ) {
+			$user = get_userdata( (int) $busy['user'] );
+			return new WP_Error(
+				'perfvrt_busy',
+				'A run is in progress.',
+				array(
+					'status'  => 409,
+					'user'    => $user ? $user->display_name : '',
+					'started' => (int) $busy['started'],
+				)
+			);
+		}
+		$pages = self::pick_pages( $page_ids );
+		if ( is_wp_error( $pages ) ) {
+			return $pages;
+		}
+
+		self::discard_expired();
+		CaptureStore::discard_staged();
+
+		$id    = bin2hex( random_bytes( 16 ) );
+		$items = self::items( $pages, $id );
+		$now   = time();
+		$run   = array(
+			'id'      => $id,
+			'type'    => $type,
+			'user'    => $user_id,
+			'started' => $now,
+			'last'    => $now,
+			'items'   => $items,
+			'saved'   => array(),
+		);
+		self::store( $run );
+		Versions::store( $id, Versions::snapshot() );
+
+		return array(
+			'run'   => $run,
+			'items' => $items,
+		);
+	}
+
+	/**
+	 * Accept one capture (or its failure) for an item of the active run.
+	 *
+	 * @param string      $run_id  The run id.
+	 * @param int         $page    Page id.
+	 * @param string      $width   desktop or phone.
+	 * @param int         $pass    The pass.
+	 * @param string      $state   One of F3's states.
+	 * @param int|null    $status  HTTP status, kept for http_error and rejected only.
+	 * @param string|null $capture The capture JSON, required for `ok` and refused otherwise.
+	 * @return true|WP_Error
+	 */
+	public static function save( string $run_id, int $page, string $width, int $pass, string $state, ?int $status, ?string $capture ) {
+		$run = self::match( $run_id );
+		if ( is_wp_error( $run ) ) {
+			return $run;
+		}
+		$item = self::find_item( $run, $page, $width );
+		if ( null === $item || $pass < 1 || $pass > (int) $item['passes'] ) {
+			return self::bad_capture( 'That page, width or pass is not part of the run.' );
+		}
+		if ( ! in_array( $state, CaptureStore::STATES, true ) || ( 'ok' === $state ) !== ( null !== $capture ) ) {
+			return self::bad_capture( 'The state and the capture do not agree.' );
+		}
+		$row = array(
+			'page_id'     => $page,
+			'width'       => $width,
+			'kind'        => 'before_new',
+			'run_id'      => $run_id,
+			'state'       => $state,
+			'http_status' => in_array( $state, array( 'http_error', 'rejected' ), true ) ? $status : null,
+		);
+		if ( null !== $capture ) {
+			$checked = CaptureSchema::check( $capture );
+			if ( is_wp_error( $checked ) ) {
+				return $checked;
+			}
+			$row['data']  = $capture;
+			$row['parts'] = count( $checked['els'] );
+		}
+		$stored = CaptureStore::put_staged( $row );
+		if ( is_wp_error( $stored ) ) {
+			return $stored;
+		}
+		$run['saved'][ "{$page}:{$width}:{$pass}" ] = true;
+		$run['last']                                = time();
+		self::store( $run );
+		return true;
+	}
+
+	/**
+	 * Finish the run: the staged rows become the Before.
+	 *
+	 * @param string $run_id The run id.
+	 * @return array{pages: int, loaded: int, not_loaded: int, seconds: int}|WP_Error
+	 */
+	public static function finish( string $run_id ) {
+		$run = self::match( $run_id );
+		if ( is_wp_error( $run ) ) {
+			return $run;
+		}
+		$missing = array();
+		foreach ( $run['items'] as $item ) {
+			for ( $pass = 1; $pass <= (int) $item['passes']; $pass++ ) {
+				if ( empty( $run['saved'][ "{$item['page']}:{$item['width']}:{$pass}" ] ) ) {
+					$missing[ "{$item['page']}:{$item['width']}" ] = true;
+				}
+			}
+		}
+		if ( array() !== $missing ) {
+			return new WP_Error(
+				'perfvrt_incomplete',
+				sprintf( 'Some pages were not captured yet: %d.', count( $missing ) ),
+				array(
+					'status'  => 409,
+					'missing' => array_keys( $missing ),
+				)
+			);
+		}
+
+		$page_ids = array_values( array_unique( array_column( $run['items'], 'page' ) ) );
+		$widths   = array_values( array_unique( array_column( $run['items'], 'width' ) ) );
+		$summary  = self::summary( $run, $page_ids );
+		$done     = CaptureStore::commit( $run_id, 'before_new', $page_ids, $widths );
+		if ( is_wp_error( $done ) ) {
+			return $done;
+		}
+		Versions::prune( CaptureStore::run_ids() );
+		delete_option( self::OPTION );
+		$state                = get_option( 'perfvrt_state', array() );
+		$state                = is_array( $state ) ? $state : array();
+		$state['last_before'] = time();
+		update_option( 'perfvrt_state', $state, false );
+		return $summary;
+	}
+
+	/**
+	 * Cancel: drop the active or expired run's staged rows and the run itself. Does nothing when none exists.
+	 */
+	public static function cancel(): void {
+		CaptureStore::discard_staged();
+		delete_option( self::OPTION );
+		Versions::prune( CaptureStore::run_ids() );
+	}
+
+	/**
+	 * Remove an expired run's staged rows, snapshot and option.
+	 */
+	public static function discard_expired(): void {
+		if ( null !== self::load() && null === self::active() ) {
+			self::cancel();
+		}
+	}
+
+	/**
+	 * The run in the option, read fresh so two administrators see the same one.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	private static function load(): ?array {
+		wp_cache_delete( self::OPTION, 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
+		$run = get_option( self::OPTION, false );
+		return is_array( $run ) && isset( $run['id'], $run['last'] ) ? $run : null;
+	}
+
+	/**
+	 * Store the run, not autoloaded.
+	 *
+	 * @param array<string, mixed> $run The run.
+	 */
+	private static function store( array $run ): void {
+		add_option( self::OPTION, $run, '', false );
+		update_option( self::OPTION, $run, false );
+	}
+
+	/**
+	 * The active run when the id matches it.
+	 *
+	 * @param string $run_id The id given.
+	 * @return array<string, mixed>|WP_Error
+	 */
+	private static function match( string $run_id ) {
+		$run = self::active();
+		if ( null === $run || ! hash_equals( (string) $run['id'], $run_id ) ) {
+			return new WP_Error( 'perfvrt_no_run', 'That run was cancelled or timed out. Nothing was changed.', array( 'status' => 404 ) );
+		}
+		return $run;
+	}
+
+	/**
+	 * Watched pages for a run, in id order.
+	 *
+	 * @param int[]|null $page_ids Wanted pages, or null for all.
+	 * @return array<int, array<string, mixed>>|WP_Error
+	 */
+	private static function pick_pages( ?array $page_ids ) {
+		$all = Pages::all();
+		if ( array() === $all ) {
+			return new WP_Error( 'perfvrt_no_pages', 'No pages are watched yet.', array( 'status' => 400 ) );
+		}
+		if ( null !== $page_ids ) {
+			$wanted = array_map( 'intval', $page_ids );
+			$known  = array_map( 'intval', array_column( $all, 'id' ) );
+			if ( array() === $wanted || array() !== array_diff( $wanted, $known ) ) {
+				return new WP_Error( 'perfvrt_bad_pages', 'A page is not watched.', array( 'status' => 400 ) );
+			}
+			$all = array_filter(
+				$all,
+				static function ( array $page ) use ( $wanted ): bool {
+					return in_array( (int) $page['id'], $wanted, true );
+				}
+			);
+		}
+		usort(
+			$all,
+			static function ( array $a, array $b ): int {
+				return (int) $a['id'] <=> (int) $b['id'];
+			}
+		);
+		return $all;
+	}
+
+	/**
+	 * The items: each page at each width in use.
+	 *
+	 * @param array<int, array<string, mixed>> $pages  The pages.
+	 * @param string                           $run_id The run id.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function items( array $pages, string $run_id ): array {
+		$widths = self::widths();
+		$items  = array();
+		foreach ( $pages as $page ) {
+			foreach ( $widths as $width => $px ) {
+				$items[] = array(
+					'page'   => (int) $page['id'],
+					'width'  => $width,
+					'px'     => $px,
+					'url'    => add_query_arg( 'perfvrt_capture', $run_id, (string) $page['url'] ),
+					'passes' => 1,
+				);
+			}
+		}
+		return $items;
+	}
+
+	/**
+	 * The widths in use, with their pixel sizes (320 to 2,000).
+	 *
+	 * @return array<string, int>
+	 */
+	private static function widths(): array {
+		$settings = get_option( 'perfvrt_settings', array() );
+		$use      = is_array( $settings ) && isset( $settings['widths'] ) && is_array( $settings['widths'] ) ? $settings['widths'] : CaptureStore::WIDTHS;
+		$px       = apply_filters( 'perfvrt_widths', self::DEFAULT_PX );
+		$px       = is_array( $px ) ? $px : self::DEFAULT_PX;
+		$out      = array();
+		foreach ( CaptureStore::WIDTHS as $width ) {
+			if ( in_array( $width, $use, true ) ) {
+				$out[ $width ] = max( 320, min( 2000, (int) ( $px[ $width ] ?? self::DEFAULT_PX[ $width ] ) ) );
+			}
+		}
+		return array() === $out ? self::DEFAULT_PX : $out;
+	}
+
+	/**
+	 * One item of the run, or null.
+	 *
+	 * @param array<string, mixed> $run   The run.
+	 * @param int                  $page  Page id.
+	 * @param string               $width Width.
+	 * @return array<string, mixed>|null
+	 */
+	private static function find_item( array $run, int $page, string $width ): ?array {
+		foreach ( $run['items'] as $item ) {
+			if ( $item['page'] === $page && $item['width'] === $width ) {
+				return $item;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The summary of a finished run: a page is loaded when every width of it is `ok`.
+	 *
+	 * @param array<string, mixed> $run      The run.
+	 * @param int[]                $page_ids Its pages.
+	 * @return array{pages: int, loaded: int, not_loaded: int, seconds: int}
+	 */
+	private static function summary( array $run, array $page_ids ): array {
+		$bad = array();
+		foreach ( CaptureStore::rows(
+			array(
+				'run_id' => $run['id'],
+				'kind'   => 'before_new',
+			)
+		) as $row ) {
+			if ( 'ok' !== $row['state'] ) {
+				$bad[ (int) $row['page_id'] ] = true;
+			}
+		}
+		return array(
+			'pages'      => count( $page_ids ),
+			'loaded'     => count( $page_ids ) - count( $bad ),
+			'not_loaded' => count( $bad ),
+			'seconds'    => max( 0, time() - (int) $run['started'] ),
+		);
+	}
+
+	/**
+	 * A 400 for a save that does not fit the run.
+	 *
+	 * @param string $message Why.
+	 */
+	private static function bad_capture( string $message ): WP_Error {
+		return new WP_Error( 'perfvrt_bad_capture', $message, array( 'status' => 400 ) );
+	}
+}
