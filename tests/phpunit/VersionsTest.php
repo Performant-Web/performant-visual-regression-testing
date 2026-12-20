@@ -189,4 +189,230 @@ class VersionsTest extends WP_UnitTestCase {
 
 		$this->assertArrayNotHasKey( 'perfvrt_snapshots', wp_load_alloptions() );
 	}
+
+	/**
+	 * A hand-built snapshot, for the comparison tests that need no live site.
+	 *
+	 * @param array<string, mixed> $parts Keys to replace in the default snapshot.
+	 * @return array<string, mixed>
+	 */
+	private function built( array $parts = array() ): array {
+		return array_merge(
+			array(
+				'taken'   => '2026-01-01 00:00:00',
+				'core'    => '6.4',
+				'theme'   => array(
+					'name'    => 'Twenty',
+					'version' => '1.0',
+				),
+				'parent'  => null,
+				'plugins' => array(),
+			),
+			$parts
+		);
+	}
+
+	/**
+	 * One plugin entry for a hand-built snapshot.
+	 *
+	 * @param string $file    Plugin file.
+	 * @param string $name    Plugin name.
+	 * @param string $version Plugin version.
+	 * @return array{file: string, name: string, version: string}
+	 */
+	private function plugin( string $file, string $name, string $version ): array {
+		return array(
+			'file'    => $file,
+			'name'    => $name,
+			'version' => $version,
+		);
+	}
+
+	public function test_equal_snapshots_have_no_changes(): void {
+		$snapshot = $this->built( array( 'plugins' => array( $this->plugin( 'a/a.php', 'Alpha', '1.0' ) ) ) );
+
+		$this->assertSame( array(), Versions::changes( $snapshot, $snapshot ) );
+	}
+
+	public function test_a_plugin_version_change_is_one_updated_line(): void {
+		$from = $this->built( array( 'plugins' => array( $this->plugin( 'lab/lab.php', 'Lab Plugin', '1.0.0' ) ) ) );
+		$to   = $this->built( array( 'plugins' => array( $this->plugin( 'lab/lab.php', 'Lab Plugin', '1.1.0' ) ) ) );
+
+		$changes = Versions::changes( $from, $to );
+
+		$this->assertSame(
+			array(
+				array(
+					'what'   => 'plugin',
+					'name'   => 'Lab Plugin',
+					'change' => 'updated',
+					'from'   => '1.0.0',
+					'to'     => '1.1.0',
+				),
+			),
+			$changes
+		);
+		$this->assertSame( 'Lab Plugin 1.0.0 → 1.1.0', Versions::describe( $changes[0] ) );
+	}
+
+	public function test_a_plugin_only_in_the_older_snapshot_is_switched_off_and_one_only_in_the_newer_is_switched_on(): void {
+		$from = $this->built( array( 'plugins' => array( $this->plugin( 'a/a.php', 'Alpha', '1.0' ) ) ) );
+		$to   = $this->built( array( 'plugins' => array( $this->plugin( 'b/b.php', 'Beta', '2.0' ) ) ) );
+
+		$changes = Versions::changes( $from, $to );
+
+		$this->assertSame(
+			array(
+				array(
+					'what'   => 'plugin',
+					'name'   => 'Alpha',
+					'change' => 'switched_off',
+					'from'   => '1.0',
+					'to'     => null,
+				),
+				array(
+					'what'   => 'plugin',
+					'name'   => 'Beta',
+					'change' => 'switched_on',
+					'from'   => null,
+					'to'     => '2.0',
+				),
+			),
+			$changes
+		);
+		$this->assertSame( 'Alpha switched off', Versions::describe( $changes[0] ) );
+		$this->assertSame( 'Beta switched on', Versions::describe( $changes[1] ) );
+	}
+
+	public function test_a_wordpress_change_comes_first_and_plugins_follow_in_file_name_order(): void {
+		$from = $this->built(
+			array(
+				'core'    => '6.4',
+				'plugins' => array(
+					$this->plugin( 'z/z.php', 'Zed', '1.0' ),
+					$this->plugin( 'a/a.php', 'Alpha', '1.0' ),
+				),
+			)
+		);
+		$to   = $this->built(
+			array(
+				'core'    => '6.5',
+				'plugins' => array(
+					$this->plugin( 'z/z.php', 'Zed', '2.0' ),
+					$this->plugin( 'a/a.php', 'Alpha', '2.0' ),
+				),
+			)
+		);
+
+		$changes = Versions::changes( $from, $to );
+
+		$this->assertSame( array( 'core', 'plugin', 'plugin' ), array_column( $changes, 'what' ) );
+		$this->assertSame( array( 'WordPress', 'Alpha', 'Zed' ), array_column( $changes, 'name' ) );
+		$this->assertSame( 'WordPress 6.4 → 6.5', Versions::describe( $changes[0] ) );
+	}
+
+	public function test_a_theme_switch_gives_an_off_line_then_an_on_line(): void {
+		$from = $this->built();
+		$to   = $this->built(
+			array(
+				'theme' => array(
+					'name'    => 'Lab Theme',
+					'version' => '2.0',
+				),
+			)
+		);
+
+		$changes = Versions::changes( $from, $to );
+
+		$this->assertSame(
+			array(
+				array(
+					'what'   => 'theme',
+					'name'   => 'Twenty',
+					'change' => 'switched_off',
+					'from'   => '1.0',
+					'to'     => null,
+				),
+				array(
+					'what'   => 'theme',
+					'name'   => 'Lab Theme',
+					'change' => 'switched_on',
+					'from'   => null,
+					'to'     => '2.0',
+				),
+			),
+			$changes
+		);
+	}
+
+	public function test_a_theme_with_the_same_name_and_a_new_version_is_updated(): void {
+		$from = $this->built();
+		$to   = $this->built(
+			array(
+				'theme' => array(
+					'name'    => 'Twenty',
+					'version' => '1.1',
+				),
+			)
+		);
+
+		$changes = Versions::changes( $from, $to );
+
+		$this->assertSame( array( 'theme' ), array_column( $changes, 'what' ) );
+		$this->assertSame( 'updated', $changes[0]['change'] );
+		$this->assertSame( 'Twenty 1.0 → 1.1', Versions::describe( $changes[0] ) );
+	}
+
+	public function test_a_parent_theme_present_on_one_side_only_is_switched_on(): void {
+		$from = $this->built();
+		$to   = $this->built(
+			array(
+				'parent' => array(
+					'name'    => 'Parent Theme',
+					'version' => '3.0',
+				),
+			)
+		);
+
+		$changes = Versions::changes( $from, $to );
+
+		$this->assertSame(
+			array(
+				array(
+					'what'   => 'parent',
+					'name'   => 'Parent Theme',
+					'change' => 'switched_on',
+					'from'   => null,
+					'to'     => '3.0',
+				),
+			),
+			$changes
+		);
+	}
+
+	public function test_an_empty_version_is_shown_as_a_question_mark(): void {
+		$change = array(
+			'what'   => 'plugin',
+			'name'   => 'Lab Plugin',
+			'change' => 'updated',
+			'from'   => '',
+			'to'     => '1.1.0',
+		);
+
+		$this->assertSame( 'Lab Plugin ? → 1.1.0', Versions::describe( $change ) );
+	}
+
+	public function test_a_lab_plugin_version_header_change_between_two_live_snapshots_is_one_line(): void {
+		$this->set_active_plugins( array( 'perfvrt-test-a/a.php' ) );
+		$this->write_plugin( 'perfvrt-test-a', 'Lab Plugin', '1.0.0' );
+		$before = Versions::snapshot();
+
+		$this->write_plugin( 'perfvrt-test-a', 'Lab Plugin', '1.1.0' );
+		$after = Versions::snapshot();
+
+		$changes = Versions::changes( $before, $after );
+
+		$this->assertCount( 1, $changes );
+		$this->assertSame( 'Lab Plugin 1.0.0 → 1.1.0', Versions::describe( $changes[0] ) );
+	}
 }
