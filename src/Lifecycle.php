@@ -91,6 +91,7 @@ final class Lifecycle {
 		}
 		update_option( 'perfvrt_state', $state, false );
 		update_option( 'perfvrt_db_version', self::DB_VERSION, true );
+		Pages::ensure_home();
 	}
 
 	/**
