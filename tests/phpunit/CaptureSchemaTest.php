@@ -129,6 +129,39 @@ class CaptureSchemaTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_null_optional_keys_are_refused() {
+		// A present null is not an absent key: each must fail its own type check.
+		$cases = array(
+			array(
+				'tx' => null,
+				'tl' => null,
+			),
+			array(
+				'src' => null,
+				'ok'  => null,
+			),
+			array(
+				'tx' => null,
+				'tl' => 5,
+			),
+			array(
+				'tx' => 'Hello',
+				'tl' => null,
+			),
+			array(
+				'src' => null,
+				'ok'  => true,
+			),
+			array(
+				'src' => '/a.png',
+				'ok'  => null,
+			),
+		);
+		foreach ( $cases as $extra ) {
+			$this->bad( $this->capture( array( 'els' => array( $this->part( $extra ) ) ) ) );
+		}
+	}
+
 	public function test_lengths_are_characters() {
 		$part = $this->part(
 			array(
