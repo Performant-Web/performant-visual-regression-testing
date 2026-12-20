@@ -67,6 +67,31 @@
 		apiFetch( { path: base + '/runs/cancel', method: 'POST' } ).then( reload, failed );
 	}
 
+	function saveSetting( box, data ) {
+		var message = document.getElementById( 'perfvrt-foot-error' );
+		var was = ! box.checked;
+		message.textContent = '';
+		apiFetch( { path: base + '/settings', method: 'POST', data: data } ).then( reload, function ( error ) {
+			box.checked = was;
+			message.textContent = ( error && error.message ) || config.failed;
+		} );
+	}
+
+	document.addEventListener( 'change', function ( event ) {
+		var box = event.target;
+		if ( box.hasAttribute( 'data-perfvrt-keep' ) ) {
+			saveSetting( box, { keep_data: box.checked } );
+		} else if ( box.hasAttribute( 'data-perfvrt-width' ) ) {
+			var widths = [];
+			document.querySelectorAll( '[data-perfvrt-width]' ).forEach( function ( input ) {
+				if ( input.checked ) {
+					widths.push( input.getAttribute( 'data-perfvrt-width' ) );
+				}
+			} );
+			saveSetting( box, { widths: widths } );
+		}
+	} );
+
 	document.addEventListener( 'click', function ( event ) {
 		var button = event.target.closest ? event.target.closest( 'button' ) : null;
 		if ( ! button ) {

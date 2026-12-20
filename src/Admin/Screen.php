@@ -134,7 +134,39 @@ final class Screen {
 		}
 		$tab = ResultsTab::nav();
 		'results' === $tab ? ResultsTab::render() : self::pages_tab( $run );
+		self::foot( $run );
 		echo '</div>';
+	}
+
+	/**
+	 * The foot of both tabs (F7): the widths in use and "Keep data". Saved on change; hidden during a run.
+	 *
+	 * @param array<string, mixed>|null $run The active run.
+	 */
+	private static function foot( ?array $run ): void {
+		if ( null !== $run ) {
+			return;
+		}
+		$use    = array_keys( Runs::widths() );
+		$px     = Runs::sizes();
+		$labels = array(
+			/* translators: %d: width in pixels. */
+			'desktop' => __( 'Desktop, %d pixels', 'performant-visual-regression-testing' ),
+			/* translators: %d: width in pixels. */
+			'phone'   => __( 'Phone, %d pixels', 'performant-visual-regression-testing' ),
+		);
+		echo '<fieldset class="perfvrt-foot"><legend>' . esc_html__( 'Widths', 'performant-visual-regression-testing' ) . '</legend>';
+		foreach ( $labels as $width => $label ) {
+			$only = array( $width ) === $use;
+			$size = $px[ $width ];
+			echo '<label><input type="checkbox" data-perfvrt-width="' . esc_attr( $width ) . '"' . checked( in_array( $width, $use, true ), true, false ) . ( $only ? ' disabled aria-describedby="perfvrt-width-reason"' : '' ) . ' /> ' . esc_html( sprintf( $label, $size ) ) . '</label> ';
+		}
+		if ( 1 === count( $use ) ) {
+			echo '<span id="perfvrt-width-reason">' . esc_html__( 'At least one width stays on.', 'performant-visual-regression-testing' ) . '</span>';
+		}
+		echo '</fieldset>';
+		echo '<p><label><input type="checkbox" data-perfvrt-keep' . checked( (bool) get_option( 'perfvrt_keep_data' ), true, false ) . ' /> ' . esc_html__( 'Keep data when the plugin is deleted', 'performant-visual-regression-testing' ) . '</label></p>';
+		echo '<p id="perfvrt-foot-error" class="perfvrt-error" role="alert"></p>';
 	}
 
 	/**

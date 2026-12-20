@@ -9,6 +9,7 @@ namespace Performant\VisualRegression\Tests;
 
 use Performant\VisualRegression\Lifecycle;
 use Performant\VisualRegression\Pages;
+use Performant\VisualRegression\Runs;
 use WP_REST_Request;
 use WP_REST_Server;
 use WP_UnitTestCase;
@@ -32,7 +33,7 @@ class RestTest extends WP_UnitTestCase {
 		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
 		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
 		$this->drop_table();
-		foreach ( array( 'perfvrt_pages', 'perfvrt_run', 'perfvrt_snapshots', 'perfvrt_settings' ) as $option ) {
+		foreach ( array( 'perfvrt_pages', 'perfvrt_run', 'perfvrt_snapshots', 'perfvrt_settings', 'perfvrt_keep_data' ) as $option ) {
 			delete_option( $option );
 		}
 		Lifecycle::install_site();
@@ -312,5 +313,43 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 403, $this->call( 'POST', '/results/accept', array( 'pages' => 'all' ) )->get_status() );
 		wp_set_current_user( 0 );
 		$this->assertSame( 401, $this->call( 'POST', '/results/accept', array( 'pages' => 'all' ) )->get_status() );
+	}
+
+	public function test_settings_widths_and_keep_data(): void {
+		$res = $this->call( 'POST', '/settings', array( 'widths' => array( 'phone' ) ) );
+		$this->assertSame( 200, $res->get_status() );
+		$this->assertSame( array( 'phone' ), $res->get_data()['widths'] );
+		$this->assertSame( array( 'widths' => array( 'phone' ) ), get_option( 'perfvrt_settings' ) );
+		$this->assertCount( 2, Runs::start( 'before', null, $this->admin )['items'] );
+		Runs::cancel();
+
+		foreach ( array( array(), array( 'tablet' ), 'phone' ) as $bad ) {
+			$res = $this->call( 'POST', '/settings', array( 'widths' => $bad ) );
+			$this->assertSame( 400, $res->get_status() );
+			$this->assertSame( 'perfvrt_bad_settings', $res->get_data()['code'] );
+			$this->assertSame( 'widths', $res->get_data()['data']['field'] );
+			$this->assertSame( 'Keep at least one width ticked.', $res->get_data()['message'] );
+		}
+		$this->assertSame( array( 'widths' => array( 'phone' ) ), get_option( 'perfvrt_settings' ) );
+
+		$res = $this->call( 'POST', '/settings', array( 'keep_data' => 'yes' ) );
+		$this->assertSame( 'keep_data', $res->get_data()['data']['field'] );
+		$this->assertSame( 200, $this->call( 'POST', '/settings', array( 'keep_data' => true ) )->get_status() );
+		$this->assertTrue( (bool) get_option( 'perfvrt_keep_data' ) );
+		global $wpdb;
+		$this->assertArrayNotHasKey( 'perfvrt_keep_data', wp_load_alloptions( true ) );
+		$this->assertArrayNotHasKey( 'perfvrt_settings', wp_load_alloptions( true ) );
+		$this->assertNotNull( $wpdb );
+	}
+
+	public function test_settings_busy_and_permissions(): void {
+		$this->call( 'POST', '/runs', array( 'type' => 'before' ) );
+		$busy = $this->call( 'POST', '/settings', array( 'keep_data' => true ) );
+		$this->assertSame( 409, $busy->get_status() );
+		$this->assertSame( 'perfvrt_busy', $busy->get_data()['code'] );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->call( 'POST', '/settings', array( 'keep_data' => true ) )->get_status() );
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->call( 'POST', '/settings', array( 'keep_data' => true ) )->get_status() );
 	}
 }
