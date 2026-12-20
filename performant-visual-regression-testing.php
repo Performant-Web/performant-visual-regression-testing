@@ -36,3 +36,5 @@ require_once __DIR__ . '/src/Autoloader.php';
 Performant\VisualRegression\Autoloader::register( __DIR__ . '/src' );
 
 add_action( 'plugins_loaded', array( Performant\VisualRegression\Plugin::class, 'boot' ) );
+
+register_activation_hook( __FILE__, array( Performant\VisualRegression\Lifecycle::class, 'activate' ) );
