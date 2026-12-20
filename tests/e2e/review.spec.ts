@@ -48,4 +48,43 @@ test.describe( 'Result view', () => {
 		await page.getByRole( 'button', { name: 'Show on the map' } ).click();
 		await expect( page.locator( 'canvas[data-perfvrt-map="before"]' ) ).toBeInViewport();
 	} );
+	// SPEC F6's second and third criteria: Ignore this part and Stop ignoring compare the stored captures again.
+	test( 'ignores a part and stops ignoring it without a new capture', async ( { page } ) => {
+		wpCli( `eval 'foreach ( ${ NS }\\Pages::all() as $p ) { ${ NS }\\Pages::remove( $p["id"] ); } ${ NS }\\Pages::add( home_url( "/lab-break/" ) );'` );
+		setBreak( 'none' );
+		await page.goto( OUR_SCREEN as string );
+		await page.getByRole( 'button', { name: 'Take the Before' } ).click();
+		await expect( page.locator( '.perfvrt-pages' ).getByText( /Before taken/ ) ).toBeVisible( { timeout: 60_000 } );
+		setBreak( 'gone' );
+		await page.getByRole( 'button', { name: 'Check now' } ).click();
+		await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toHaveCount( 0, { timeout: 60_000 } );
+
+		const frames: string[] = [];
+		page.on( 'request', ( request ) => {
+			if ( request.url().includes( 'perfvrt_capture' ) ) {
+				frames.push( request.url() );
+			}
+		} );
+		await page.goto( `${ OUR_SCREEN as string }&tab=results` );
+		await page.locator( 'tr', { hasText: 'lab-break' } ).first().getByRole( 'link', { name: 'View' } ).click();
+		await page.getByRole( 'button', { name: 'Ignore this part' } ).click();
+		await expect( page.getByRole( 'button', { name: 'Ignore this part' } ) ).toHaveCount( 0 );
+		await expect( page.getByText( 'Same', { exact: true } ).first() ).toBeVisible();
+
+		await page.goto( `${ OUR_SCREEN as string }&tab=results` );
+		await expect( page.locator( '.perfvrt-results tbody tr' ) ).toHaveCount( 2 );
+		for ( const row of await page.locator( '.perfvrt-results tbody tr' ).all() ) {
+			await expect( row ).toContainText( 'Same' );
+		}
+
+		await page.goto( `${ OUR_SCREEN as string }&tab=pages` );
+		await expect( page.locator( '.perfvrt-ignored' ) ).toContainText( 'a.cta "Buy now"' );
+		await page.getByRole( 'button', { name: 'Stop ignoring' } ).click();
+		await expect( page.getByRole( 'button', { name: 'Stop ignoring' } ) ).toHaveCount( 0 );
+		await page.goto( `${ OUR_SCREEN as string }&tab=results` );
+		for ( const row of await page.locator( '.perfvrt-results tbody tr' ).all() ) {
+			await expect( row ).toContainText( 'Changed' );
+		}
+		expect( frames ).toEqual( [] );
+	} );
 } );

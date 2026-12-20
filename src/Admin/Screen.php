@@ -224,11 +224,15 @@ final class Screen {
 		echo '<table class="widefat striped perfvrt-pages"><thead><tr><th>' . esc_html__( 'Page', 'performant-visual-regression-testing' ) . '</th><th>' . esc_html__( 'Before', 'performant-visual-regression-testing' ) . '</th><th>' . esc_html__( 'Ignored', 'performant-visual-regression-testing' ) . '</th><th></th></tr></thead><tbody>';
 		foreach ( $pages as $page ) {
 			$id      = (int) $page['id'];
-			$ignored = is_array( $page['ignores'] ?? null ) ? count( $page['ignores'] ) : 0;
+			$ignored = count( Pages::ignore_list( $page ) );
 			echo '<tr><td><a href="' . esc_url( $page['url'] ) . '" target="_blank" rel="noopener">' . esc_html( $page['url'] ) . '</a></td>';
 			echo '<td>' . wp_kses( self::before_cell( $before[ $id ] ?? array() ), array( 'br' => array() ) ) . '</td>';
 			/* translators: %d: the number of ignored parts. */
-			echo '<td>' . esc_html( sprintf( __( '%d ignored', 'performant-visual-regression-testing' ), $ignored ) ) . '</td><td>';
+			echo '<td>' . esc_html( sprintf( __( '%d ignored', 'performant-visual-regression-testing' ), $ignored ) );
+			if ( ! $busy ) {
+				self::ignored_parts( $page );
+			}
+			echo '</td><td>';
 			if ( ! $busy ) {
 				echo '<button type="button" class="button" data-perfvrt-run="before" data-perfvrt-page="' . esc_attr( (string) $id ) . '">' . esc_html__( 'Take Before', 'performant-visual-regression-testing' ) . '</button> ';
 				echo '<button type="button" class="button-link-delete button-link" data-perfvrt-remove="' . esc_attr( (string) $id ) . '" data-perfvrt-url="' . esc_attr( $page['url'] ) . '">' . esc_html__( 'Remove', 'performant-visual-regression-testing' ) . '</button>';
@@ -236,6 +240,23 @@ final class Screen {
 			echo '</td></tr>';
 		}
 		echo '</tbody></table>';
+	}
+
+	/**
+	 * "Ignored parts:" with each name and its "Stop ignoring" button.
+	 *
+	 * @param array<string, mixed> $page The page.
+	 */
+	private static function ignored_parts( array $page ): void {
+		$list = Pages::ignore_list( $page );
+		if ( array() === $list ) {
+			return;
+		}
+		echo '<br>' . esc_html__( 'Ignored parts:', 'performant-visual-regression-testing' ) . '<ul class="perfvrt-ignored">';
+		foreach ( $list as $entry ) {
+			echo '<li>' . esc_html( $entry['name'] ) . ' <button type="button" class="button-link" data-perfvrt-unignore="' . esc_attr( $entry['key'] ) . '" data-perfvrt-for="' . esc_attr( (string) $page['id'] ) . '">' . esc_html__( 'Stop ignoring', 'performant-visual-regression-testing' ) . '</button></li>';
+		}
+		echo '</ul>';
 	}
 
 	/**

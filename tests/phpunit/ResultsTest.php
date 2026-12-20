@@ -190,4 +190,55 @@ class ResultsTest extends WP_UnitTestCase {
 		$this->assertNull( Results::detail( 99, 'desktop' ) );
 	}
 	// phpcs:enable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+
+	private function fixture( string $name ): string {
+		return (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/captures/' . $name . '.json' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+	}
+
+	// phpcs:disable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Compact fixtures.
+	private function stored_break(): string {
+		$gone = json_decode( $this->fixture( 'lab-break-gone' ), true );
+		$data = json_decode( $this->fixture( 'lab-stable' ), true );
+		$diff = \Performant\VisualRegression\Comparer::compare( $data, $gone, array(), 2 );
+		foreach ( array( 'desktop', 'phone' ) as $width ) {
+			$this->row( 1, $width, 'before', array( 'data' => $this->fixture( 'lab-stable' ), 'skip' => '[]' ) );
+			$this->row( 1, $width, 'check', array( 'result' => 'changed', 'data' => $this->fixture( 'lab-break-gone' ), 'diff' => wp_json_encode( $diff['diff'] ), 'diff_count' => $diff['count'] ) );
+		}
+		return $diff['diff'][0]['key'];
+	}
+	// phpcs:enable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+
+	public function test_compare_again_on_ignore_and_stop_ignoring(): void {
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'desktop' ) ) );
+		$key = $this->stored_break();
+		$this->assertSame( 'a.cta "Buy now"', Results::part_name( 1, $key ) );
+
+		Pages::ignore( 1, $key, 'a.cta "Buy now"' );
+		Results::compare_again( 1 );
+		foreach ( array( 'desktop', 'phone' ) as $width ) {
+			$check = \Performant\VisualRegression\CaptureStore::get( 1, $width, 'check' );
+			$this->assertSame( 'same', $check['result'], $width );
+			$this->assertSame( 0, (int) $check['diff_count'] );
+			$this->assertSame( '[]', $check['diff'] );
+		}
+
+		Pages::unignore( 1, $key );
+		Results::compare_again( 1 );
+		foreach ( array( 'desktop', 'phone' ) as $width ) {
+			$check = \Performant\VisualRegression\CaptureStore::get( 1, $width, 'check' );
+			$this->assertSame( 'changed', $check['result'], $width );
+			$this->assertSame( 1, (int) $check['diff_count'] );
+		}
+	}
+
+	public function test_compare_again_makes_no_capture_and_stays_in_budget(): void {
+		global $wpdb;
+		$key = $this->stored_break();
+		Pages::ignore( 1, $key, 'a.cta' );
+		$rows    = count( \Performant\VisualRegression\CaptureStore::rows() );
+		$queries = $wpdb->num_queries;
+		Results::compare_again( 1 );
+		$this->assertLessThanOrEqual( 12 + 4 * count( Pages::all() ), $wpdb->num_queries - $queries );
+		$this->assertSame( $rows, count( \Performant\VisualRegression\CaptureStore::rows() ) );
+	}
 }
