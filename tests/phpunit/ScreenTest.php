@@ -7,6 +7,7 @@
 
 namespace Performant\VisualRegression\Tests;
 
+use Performant\VisualRegression\Admin\ResultsTab;
 use Performant\VisualRegression\Admin\Screen;
 use Performant\VisualRegression\Lifecycle;
 use Performant\VisualRegression\Pages;
@@ -42,6 +43,7 @@ class ScreenTest extends WP_UnitTestCase {
 	}
 
 	private function html(): string {
+		ResultsTab::reset(); // Each call is a new request; the summary is read once per request.
 		ob_start();
 		Screen::render();
 		return (string) ob_get_clean();
@@ -289,8 +291,24 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'perfvrt-pages', $html );
 	}
 
+	/**
+	 * The SQL that one render of the screen runs.
+	 *
+	 * @return string[]
+	 */
+	private function queries_of_html(): array {
+		$queries = array();
+		$record  = static function ( $sql ) use ( &$queries ) {
+			$queries[] = $sql;
+			return $sql;
+		};
+		add_filter( 'query', $record );
+		$this->html();
+		remove_filter( 'query', $record );
+		return $queries;
+	}
+
 	public function test_results_tab_query_budget(): void {
-		global $wpdb;
 		Lifecycle::ensure_site();
 		for ( $i = 0; $i < 9; $i++ ) {
 			Pages::add( home_url( "/p{$i}/" ) );
@@ -299,24 +317,65 @@ class ScreenTest extends WP_UnitTestCase {
 			$this->row( $i, 'desktop', 'ok' );
 			$this->check_row( $i, 'desktop', 'same' );
 		}
-		$_GET['tab'] = 'results';
-		$before      = $wpdb->num_queries;
-		$queries     = array();
-		add_filter(
-			'query',
-			static function ( $sql ) use ( &$queries ) {
-				$queries[] = $sql;
-				return $sql;
+		// The explicit tab, then the default path (no tab: Results is shown because a check exists).
+		foreach ( array( 'results', null ) as $tab ) {
+			if ( null === $tab ) {
+				unset( $_GET['tab'] );
+			} else {
+				$_GET['tab'] = $tab;
 			}
-		);
-		$this->html();
-		unset( $_GET['tab'] );
-		$ours = array_filter( $queries, static fn( $q ) => false !== strpos( $q, 'perfvrt' ) );
-		$this->assertLessThanOrEqual( 12, count( $ours ), implode( "\n", $ours ) );
-		foreach ( $queries as $q ) {
-			$this->assertDoesNotMatchRegularExpression( '/\b(data|skip|diff)\b\s*,|SELECT \*/', $q );
+			$queries = $this->queries_of_html();
+			$ours    = array_filter( $queries, static fn( $q ) => false !== strpos( $q, 'perfvrt' ) );
+			$this->assertLessThanOrEqual( 12, count( $ours ), "tab={$tab}\n" . implode( "\n", $ours ) );
+			foreach ( $queries as $q ) {
+				$this->assertDoesNotMatchRegularExpression( '/\b(data|skip|diff)\b\s*,|SELECT \*/', $q );
+			}
 		}
-		$this->assertGreaterThanOrEqual( 0, $wpdb->num_queries - $before );
+		unset( $_GET['tab'] );
+	}
+
+	public function test_results_tab_says_when_the_page_was_edited_after_the_before(): void {
+		Lifecycle::ensure_site();
+		$edited = self::factory()->post->create();
+		$kept   = self::factory()->post->create();
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_modified_gmt' => '2026-03-05 12:00:00' ), array( 'ID' => $edited ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->update( $wpdb->posts, array( 'post_modified_gmt' => '2026-03-05 09:00:00' ), array( 'ID' => $kept ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		clean_post_cache( $edited );
+		clean_post_cache( $kept );
+		// Desktop only, so each page has one row and the sentence can only come from the edited page.
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'desktop' ) ) );
+		$edited_page = Pages::add( home_url( '/edited/' ) )['id']; // The home page is id 1.
+		$kept_page   = Pages::add( home_url( '/kept/' ) )['id'];
+		$this->set_page_post( $edited_page, $edited );
+		$this->set_page_post( $kept_page, $kept );
+		$this->row( $edited_page, 'desktop', 'ok' );
+		$this->check_row( $edited_page, 'desktop', 'same' );
+		$this->row( $kept_page, 'desktop', 'ok' );
+		$this->check_row( $kept_page, 'desktop', 'same' );
+		$_GET['tab'] = 'results';
+		$html        = $this->html();
+		unset( $_GET['tab'] );
+		$sentence = 'This page was edited after the Before was taken, so some changes are expected.';
+		$this->assertSame( 1, substr_count( $html, $sentence ) );
+		$this->assertLessThan( strpos( $html, $sentence ), strpos( $html, '/edited/' ) );
+		$this->assertGreaterThan( strpos( $html, $sentence ), strpos( $html, '/kept/' ) );
+	}
+
+	/**
+	 * Point the watched page at a post (the page list is an option; see Pages::add()).
+	 *
+	 * @param int $id   The page.
+	 * @param int $post The post.
+	 */
+	private function set_page_post( int $id, int $post ): void {
+		$data = get_option( 'perfvrt_pages' );
+		foreach ( $data['pages'] as $i => $page ) {
+			if ( (int) $page['id'] === $id ) {
+				$data['pages'][ $i ]['post_id'] = $post;
+			}
+		}
+		update_option( 'perfvrt_pages', $data );
 	}
 
 	// phpcs:disable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Compact fixtures.
