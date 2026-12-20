@@ -231,4 +231,70 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertTrue( wp_script_is( 'perfvrt-frame', 'enqueued' ) );
 		$this->assertContains( 'perfvrt-frame', wp_scripts()->registered['perfvrt-runner']->deps );
 	}
+
+	private function check_row( int $page, string $width, string $result ): void {
+		$this->row(
+			$page,
+			$width,
+			'ok',
+			array(
+				'kind'       => 'check',
+				'run_id'     => str_repeat( 'b', 32 ),
+				'taken'      => '2026-03-06 10:00:00',
+				'result'     => $result,
+				'diff_count' => 4,
+			)
+		);
+	}
+
+	public function test_results_tab_empty_states(): void {
+		Lifecycle::ensure_site();
+		$_GET['tab'] = 'results';
+		$this->assertStringContainsString( 'No Before yet. Take one while the site looks right, then check after your next update.', $this->html() );
+		$this->row( 1, 'desktop', 'ok' );
+		$this->assertStringContainsString( 'No check yet. Run your updates, then press Check now.', $this->html() );
+		unset( $_GET['tab'] );
+	}
+
+	public function test_results_tab_is_the_default_with_a_check(): void {
+		Lifecycle::ensure_site();
+		$this->row( 1, 'desktop', 'ok' );
+		$this->check_row( 1, 'desktop', 'changed' );
+		$html = $this->html();
+		$this->assertStringContainsString( 'perfvrt-results', $html );
+		$this->assertStringContainsString( 'Changed', $html );
+		$this->assertStringContainsString( 'Not checked yet', $html );
+		$this->assertStringContainsString( 'view=1-desktop', $html );
+		$this->assertStringNotContainsString( 'perfvrt-pages', $html );
+	}
+
+	public function test_results_tab_query_budget(): void {
+		global $wpdb;
+		Lifecycle::ensure_site();
+		for ( $i = 0; $i < 9; $i++ ) {
+			Pages::add( home_url( "/p{$i}/" ) );
+		}
+		for ( $i = 1; $i <= 10; $i++ ) {
+			$this->row( $i, 'desktop', 'ok' );
+			$this->check_row( $i, 'desktop', 'same' );
+		}
+		$_GET['tab'] = 'results';
+		$before      = $wpdb->num_queries;
+		$queries     = array();
+		add_filter(
+			'query',
+			static function ( $sql ) use ( &$queries ) {
+				$queries[] = $sql;
+				return $sql;
+			}
+		);
+		$this->html();
+		unset( $_GET['tab'] );
+		$ours = array_filter( $queries, static fn( $q ) => false !== strpos( $q, 'perfvrt' ) );
+		$this->assertLessThanOrEqual( 12, count( $ours ), implode( "\n", $ours ) );
+		foreach ( $queries as $q ) {
+			$this->assertDoesNotMatchRegularExpression( '/\b(data|skip|diff)\b\s*,|SELECT \*/', $q );
+		}
+		$this->assertGreaterThanOrEqual( 0, $wpdb->num_queries - $before );
+	}
 }

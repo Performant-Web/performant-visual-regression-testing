@@ -36,6 +36,15 @@ final class Rest {
 		$can = array( self::class, 'can' );
 		register_rest_route(
 			self::NAMESPACE,
+			'/results',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( self::class, 'results' ),
+				'permission_callback' => $can,
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
 			'/pages',
 			array(
 				array(
@@ -150,6 +159,13 @@ final class Rest {
 			__( 'Sorry, you are not allowed to do that.', 'performant-visual-regression-testing' ),
 			array( 'status' => rest_authorization_required_code() )
 		);
+	}
+
+	/**
+	 * GET /results: the last check.
+	 */
+	public static function results(): WP_REST_Response {
+		return new WP_REST_Response( Results::summary(), 200 );
 	}
 
 	/**
