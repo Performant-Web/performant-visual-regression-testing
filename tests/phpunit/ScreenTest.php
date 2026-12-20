@@ -133,6 +133,23 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'data-perfvrt-remove', $html );
 		$this->assertStringNotContainsString( 'Take Before', $html );
 		$this->assertStringNotContainsString( 'Take the Before', $html );
+		$this->assertStringNotContainsString( 'Check now', $html );
+	}
+
+	public function test_check_now_needs_an_ok_before(): void {
+		Lifecycle::ensure_site();
+		Pages::ensure_home();
+		$html = $this->html();
+		$this->assertMatchesRegularExpression( '/data-perfvrt-run="check" disabled aria-describedby="perfvrt-check-reason"/', $html );
+		$this->assertStringContainsString( 'Take the Before first.', $html );
+
+		$this->row( 1, 'desktop', 'timeout' );
+		$this->assertStringContainsString( 'disabled aria-describedby="perfvrt-check-reason"', $this->html() );
+
+		$this->row( 1, 'phone', 'ok' );
+		$html = $this->html();
+		$this->assertStringContainsString( 'data-perfvrt-run="check">Check now', $html );
+		$this->assertStringNotContainsString( 'Take the Before first.', $html );
 	}
 
 	public function test_menu_is_under_tools_and_subscribers_cannot_open_it(): void {

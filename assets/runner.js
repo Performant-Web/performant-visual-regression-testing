@@ -205,8 +205,9 @@
 		}
 		busy = true;
 		stopped = false;
-		const data = { type: 'before' };
-		if ( button.hasAttribute( 'data-perfvrt-page' ) ) {
+		const type = button.getAttribute( 'data-perfvrt-run' ) === 'check' ? 'check' : 'before';
+		const data = { type };
+		if ( type === 'before' && button.hasAttribute( 'data-perfvrt-page' ) ) {
 			data.pages = [ parseInt( button.getAttribute( 'data-perfvrt-page' ), 10 ) ];
 		}
 		openPanel();

@@ -1,7 +1,7 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import type { Page } from '@playwright/test';
 import { OUR_SCREEN } from './utils/main-flow';
-import { lab, setTimeouts } from './utils/lab';
+import { lab, setBreak, setTimeouts } from './utils/lab';
 import { wpCli } from './utils/debug-log';
 
 // SPEC F3 and F4 (one pass): "Take the Before" and a row's "Take Before", end to end in Chromium, against the visual lab.
@@ -40,6 +40,17 @@ function skipLists( path: string ): string[] {
 		.split( '\n' )
 		.filter( ( line ) => line.startsWith( 'SKIP ' ) )
 		.map( ( line ) => line.slice( 5 ).trim() );
+}
+
+/** The `check` rows as "path width result diff_count[ removed]" lines; `removed` when the one difference is a removed line. */
+function checkRows(): string[] {
+	const out = wpCli(
+		`eval 'global $wpdb; $urls = array(); foreach ( ${ NS }\\Pages::all() as $p ) { $urls[ $p["id"] ] = wp_parse_url( $p["url"], PHP_URL_PATH ); } foreach ( $wpdb->get_results( "SELECT * FROM " . ${ NS }\\Lifecycle::table() . " WHERE kind = \\"check\\" ORDER BY id" ) as $r ) { echo ( $urls[ $r->page_id ] ?? "?" ) . " " . $r->width . " " . $r->result . " " . $r->diff_count . ( 1 === (int) $r->diff_count && false !== strpos( (string) $r->diff, "removed" ) ? " removed" : "" ) . "\\n"; }'`
+	);
+	return out
+		.split( '\n' )
+		.filter( ( line ) => line.startsWith( '/' ) )
+		.map( ( line ) => line.trim() );
 }
 
 function countKind( kind: string ): number {
@@ -175,5 +186,35 @@ test.describe( 'Before run', () => {
 		await page.getByRole( 'button', { name: 'Take the Before' } ).click();
 		await expect( page.locator( '.perfvrt-pages' ).getByText( /Before taken/ ) ).toBeVisible( { timeout: 60_000 } );
 		expect( beforeRows().sort() ).toEqual( [ '/lab-lazy/ desktop ok', '/lab-lazy/ phone ok' ] );
+	} );
+
+	test( 'Check now compares against the Before (F5)', async ( { page } ) => {
+		watch( [ '/lab-stable/', '/lab-shaky/', '/lab-break/' ] );
+		setBreak( 'none' );
+		await page.goto( OUR_SCREEN as string );
+		await expect( page.getByRole( 'button', { name: 'Check now' } ) ).toBeDisabled();
+		await expect( page.getByText( 'Take the Before first.' ) ).toBeVisible();
+		await page.getByRole( 'button', { name: 'Take the Before' } ).click();
+		await expect( page.locator( '.perfvrt-pages' ).getByText( /Before taken/ ) ).toHaveCount( 3, { timeout: 90_000 } );
+
+		const requests = log( page );
+		await expect( page.getByRole( 'button', { name: 'Check now' } ) ).toBeEnabled();
+		await page.getByRole( 'button', { name: 'Check now' } ).click();
+		await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toBeVisible();
+		await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toHaveCount( 0, { timeout: 90_000 } );
+		const labRequests = requests.filter( ( r ) => /\/lab-(stable|shaky|break)\//.test( r.url ) );
+		expect( labRequests.filter( ( r ) => r.type === 'fetch' ) ).toHaveLength( 3 );
+		expect( labRequests.filter( ( r ) => r.type === 'document' && r.url.includes( 'perfvrt_capture' ) ) ).toHaveLength( 6 );
+		expect( checkRows() ).toHaveLength( 6 );
+		expect( checkRows().every( ( r ) => r.endsWith( ' same 0' ) ) ).toBe( true );
+
+		setBreak( 'gone' );
+		await page.getByRole( 'button', { name: 'Check now' } ).click();
+		await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toHaveCount( 0, { timeout: 90_000 } );
+		const rows = checkRows();
+		expect( rows ).toHaveLength( 6 );
+		expect( rows.filter( ( r ) => r.startsWith( '/lab-break/' ) && r.includes( ' changed ' ) ) ).toHaveLength( 2 );
+		expect( rows.filter( ( r ) => r.startsWith( '/lab-break/' ) && r.endsWith( ' removed' ) ) ).toHaveLength( 2 );
+		expect( rows.filter( ( r ) => ! r.startsWith( '/lab-break/' ) ).every( ( r ) => r.includes( ' same ' ) ) ).toBe( true );
 	} );
 } );
