@@ -109,7 +109,9 @@ class ScreenTest extends WP_UnitTestCase {
 		$html = $this->html();
 		$this->assertStringContainsString( 'Phone: Too slow', $html );
 		$this->assertStringContainsString( 'The page did not finish loading in 30 seconds.', $html );
-		$this->assertStringNotContainsString( 'Before taken', (string) substr( $html, (int) strpos( $html, '<table' ) ) );
+		// The diagnostics block after the table also says "Before taken", so only the table is checked.
+		$table = (string) substr( $html, (int) strpos( $html, '<table' ), (int) strpos( $html, '</table>' ) - (int) strpos( $html, '<table' ) );
+		$this->assertStringNotContainsString( 'Before taken', $table );
 	}
 
 	public function test_skipped_notes(): void {
@@ -187,9 +189,17 @@ class ScreenTest extends WP_UnitTestCase {
 		Lifecycle::ensure_site();
 		Pages::ensure_home();
 		global $wpdb;
-		$before = $wpdb->num_queries;
-		$html   = $this->html();
-		$this->assertLessThanOrEqual( 12, $wpdb->num_queries - $before );
+		$before  = $wpdb->num_queries;
+		$queries = array();
+		add_filter(
+			'query',
+			static function ( $sql ) use ( &$queries ) {
+				$queries[] = $sql;
+				return $sql;
+			}
+		);
+		$html = $this->html();
+		$this->assertLessThanOrEqual( 12, $wpdb->num_queries - $before, implode( "\n", $queries ) );
 		$this->assertNotSame( '', $html );
 	}
 
@@ -402,9 +412,42 @@ class ScreenTest extends WP_UnitTestCase {
 
 	public function test_the_screens_inputs_are_the_four(): void {
 		Pages::add( home_url( '/about/' ) );
-		$this->assertSame( 4, preg_match_all( '/<input /', $this->html() ) );
-		$this->assertSame( 1, preg_match_all( '/type="url"/', $this->html() ) );
-		$this->assertSame( 3, preg_match_all( '/type="checkbox"/', $this->html() ) );
+		// The diagnostics textarea is readonly with no name, and the Copy button is not an input, so neither counts (SPEC §12 P2).
+		$html = $this->html();
+		$this->assertSame( 4, preg_match_all( '/<input /', $html ) );
+		$this->assertSame( 1, preg_match_all( '/type="url"/', $html ) );
+		$this->assertSame( 3, preg_match_all( '/type="checkbox"/', $html ) );
+		$this->assertSame( 0, preg_match_all( '/<textarea(?![^>]*\breadonly\b)/', $html ) );
+	}
+
+	private function assert_diagnostics( string $html, bool $hidden_button ): void {
+		$text = \Performant\VisualRegression\Status::diagnostics_text();
+		$this->assertStringContainsString( '<details', $html );
+		$this->assertStringContainsString( '<summary>Diagnostics for support</summary>', $html );
+		$this->assertStringContainsString( 'Copy this block into your support request.', $html );
+		$this->assertStringContainsString( '<textarea id="perfvrt-diagnostics" readonly rows="12"', $html );
+		$this->assertStringContainsString( '>' . esc_textarea( $text ) . '</textarea>', $html );
+		$this->assertStringNotContainsString( 'name="perfvrt-diagnostics"', $html );
+		$button = '<button type="button" class="button" data-perfvrt-copy' . ( $hidden_button ? ' hidden' : '' ) . '>Copy diagnostics</button>';
+		$this->assertStringContainsString( $button, $html );
+		$this->assertStringContainsString( 'aria-live="polite"', $html );
+	}
+
+	public function test_diagnostics_block_on_both_tabs(): void {
+		foreach ( array( '', 'results' ) as $tab ) {
+			$_GET['tab'] = $tab;
+			$this->assert_diagnostics( $this->html(), true );
+		}
+		unset( $_GET['tab'] );
+	}
+
+	public function test_diagnostics_block_shown_during_a_run(): void {
+		Lifecycle::ensure_site();
+		Pages::ensure_home();
+		Runs::start( 'before', null, self::factory()->user->create() );
+		$html = $this->html();
+		$this->assert_diagnostics( $html, true );
+		$this->assertStringNotContainsString( 'perfvrt-foot"', $html );
 	}
 
 	private function foot( string $html ): string {

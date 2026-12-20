@@ -63,6 +63,30 @@
 
 	showNotice();
 
+	// The button starts hidden in the markup, so it appears only where this script runs.
+	var copyButton = document.querySelector( '[data-perfvrt-copy]' );
+	if ( copyButton ) {
+		copyButton.hidden = false;
+	}
+
+	// Copies the text without sending anything anywhere; if the clipboard is unavailable, selects it instead.
+	function copy() {
+		var field = document.getElementById( 'perfvrt-diagnostics' );
+		var message = document.getElementById( 'perfvrt-copy-status' );
+		function select() {
+			field.focus();
+			field.select();
+			message.textContent = config.select;
+		}
+		if ( ! navigator.clipboard || ! navigator.clipboard.writeText ) {
+			select();
+			return;
+		}
+		navigator.clipboard.writeText( field.value ).then( function () {
+			message.textContent = config.copied;
+		}, select );
+	}
+
 	function cancel() {
 		apiFetch( { path: base + '/runs/cancel', method: 'POST' } ).then( reload, failed );
 	}
@@ -109,6 +133,8 @@
 			accept( button );
 		} else if ( button.hasAttribute( 'data-perfvrt-cancel' ) ) {
 			cancel();
+		} else if ( button.hasAttribute( 'data-perfvrt-copy' ) ) {
+			copy();
 		}
 	} );
 }( window.wp.apiFetch, window.perfvrtScreen ) );

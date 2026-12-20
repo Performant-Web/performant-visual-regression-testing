@@ -70,6 +70,8 @@ final class Screen {
 				/* translators: %s: the address of the page. */
 				'confirm'   => __( 'Stop watching %s? Its Before and results are deleted.', 'performant-visual-regression-testing' ),
 				'failed'    => __( 'That did not work. Reload the screen and try again.', 'performant-visual-regression-testing' ),
+				'copied'    => __( 'Copied.', 'performant-visual-regression-testing' ),
+				'select'    => __( 'Select the text and copy it.', 'performant-visual-regression-testing' ),
 			)
 		);
 	}
@@ -135,6 +137,7 @@ final class Screen {
 		$tab = ResultsTab::nav();
 		'results' === $tab ? ResultsTab::render() : self::pages_tab( $run );
 		self::foot( $run );
+		self::diagnostics();
 		echo '</div>';
 	}
 
@@ -167,6 +170,17 @@ final class Screen {
 		echo '</fieldset>';
 		echo '<p><label><input type="checkbox" data-perfvrt-keep' . checked( (bool) get_option( 'perfvrt_keep_data' ), true, false ) . ' /> ' . esc_html__( 'Keep data when the plugin is deleted', 'performant-visual-regression-testing' ) . '</label></p>';
 		echo '<p id="perfvrt-foot-error" class="perfvrt-error" role="alert"></p>';
+	}
+
+	/**
+	 * The diagnostics for support (F7, CORE C8), on both tabs and during a run: it changes nothing.
+	 * The button starts hidden, so without JavaScript only the readonly text is left to select.
+	 */
+	private static function diagnostics(): void {
+		echo '<details class="perfvrt-diagnostics"><summary>' . esc_html__( 'Diagnostics for support', 'performant-visual-regression-testing' ) . '</summary>';
+		echo '<p><label for="perfvrt-diagnostics">' . esc_html__( 'Copy this block into your support request.', 'performant-visual-regression-testing' ) . '</label></p>';
+		echo '<textarea id="perfvrt-diagnostics" readonly rows="12" class="large-text code">' . esc_textarea( Status::diagnostics_text() ) . '</textarea>';
+		echo '<p><button type="button" class="button" data-perfvrt-copy hidden>' . esc_html__( 'Copy diagnostics', 'performant-visual-regression-testing' ) . '</button> <span id="perfvrt-copy-status" aria-live="polite"></span></p></details>';
 	}
 
 	/**

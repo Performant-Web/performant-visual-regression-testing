@@ -13,7 +13,14 @@ See what an update changed on your pages: parts that moved, vanished or broke. R
 
 Performant Visual Regression Testing is in development and not yet released.
 
+== Frequently Asked Questions ==
+
+= How do I get help? =
+
+Open Tools → Visual Regression Testing, open Diagnostics for support, press Copy diagnostics and paste the block into your support request. It holds no page addresses and no text from your pages.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
+* Diagnostics for support at the foot of the screen, with a Copy diagnostics button.
