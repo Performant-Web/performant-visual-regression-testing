@@ -492,18 +492,26 @@ final class Runs {
 	 *
 	 * @return array<string, int>
 	 */
-	private static function widths(): array {
+	public static function widths(): array {
 		$settings = get_option( 'perfvrt_settings', array() );
 		$use      = is_array( $settings ) && isset( $settings['widths'] ) && is_array( $settings['widths'] ) ? $settings['widths'] : CaptureStore::WIDTHS;
-		$px       = apply_filters( 'perfvrt_widths', self::DEFAULT_PX );
-		$px       = is_array( $px ) ? $px : self::DEFAULT_PX;
-		$out      = array();
+		$out      = array_intersect_key( self::sizes(), array_flip( $use ) );
+		return array() === $out ? self::sizes() : $out;
+	}
+
+	/**
+	 * Both widths' pixel sizes, in use or not (320 to 2,000).
+	 *
+	 * @return array<string, int>
+	 */
+	public static function sizes(): array {
+		$px  = apply_filters( 'perfvrt_widths', self::DEFAULT_PX );
+		$px  = is_array( $px ) ? $px : self::DEFAULT_PX;
+		$out = array();
 		foreach ( CaptureStore::WIDTHS as $width ) {
-			if ( in_array( $width, $use, true ) ) {
-				$out[ $width ] = max( 320, min( 2000, (int) ( $px[ $width ] ?? self::DEFAULT_PX[ $width ] ) ) );
-			}
+			$out[ $width ] = max( 320, min( 2000, (int) ( $px[ $width ] ?? self::DEFAULT_PX[ $width ] ) ) );
 		}
-		return array() === $out ? self::DEFAULT_PX : $out;
+		return $out;
 	}
 
 	/**

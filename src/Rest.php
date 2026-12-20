@@ -127,6 +127,15 @@ final class Rest {
 		);
 		register_rest_route(
 			self::NAMESPACE,
+			'/settings',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( self::class, 'save_settings' ),
+				'permission_callback' => $can,
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
 			'/runs',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -354,6 +363,63 @@ final class Rest {
 				'results' => Results::for_page( $id ),
 			),
 			200
+		);
+	}
+
+	/**
+	 * POST /settings: the widths in use and "Keep data" (F7). Either or both.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function save_settings( WP_REST_Request $request ) {
+		$params = $request->get_json_params();
+		$params = is_array( $params ) ? $params : $request->get_body_params();
+		$has_w  = array_key_exists( 'widths', $params );
+		$has_k  = array_key_exists( 'keep_data', $params );
+		if ( ! $has_w && ! $has_k ) {
+			return self::bad_settings( 'widths', __( 'Keep at least one width ticked.', 'performant-visual-regression-testing' ) );
+		}
+		$widths = $has_w ? $params['widths'] : null;
+		if ( $has_w && ( ! is_array( $widths ) || array() === $widths || array() !== array_diff( $widths, CaptureStore::WIDTHS ) ) ) {
+			return self::bad_settings( 'widths', __( 'Keep at least one width ticked.', 'performant-visual-regression-testing' ) );
+		}
+		if ( $has_k && ! is_bool( $params['keep_data'] ) ) {
+			return self::bad_settings( 'keep_data', __( 'Keep data must be on or off.', 'performant-visual-regression-testing' ) );
+		}
+		$busy = self::busy();
+		if ( $busy ) {
+			return $busy;
+		}
+		if ( $has_w ) {
+			update_option( 'perfvrt_settings', array( 'widths' => array_values( array_intersect( CaptureStore::WIDTHS, $widths ) ) ), false );
+		}
+		if ( $has_k ) {
+			update_option( 'perfvrt_keep_data', $params['keep_data'], false );
+		}
+		return new WP_REST_Response(
+			array(
+				'widths'    => array_keys( Runs::widths() ),
+				'keep_data' => (bool) get_option( 'perfvrt_keep_data' ),
+			),
+			200
+		);
+	}
+
+	/**
+	 * A 400 for a bad setting, naming the field.
+	 *
+	 * @param string $field   The field.
+	 * @param string $message What to tell the user.
+	 */
+	private static function bad_settings( string $field, string $message ): WP_Error {
+		return new WP_Error(
+			'perfvrt_bad_settings',
+			$message,
+			array(
+				'status' => 400,
+				'field'  => $field,
+			)
 		);
 	}
 

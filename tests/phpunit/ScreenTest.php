@@ -380,4 +380,35 @@ class ScreenTest extends WP_UnitTestCase {
 		}
 	}
 	// phpcs:enable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+
+	public function test_foot_on_both_tabs_with_the_three_labels(): void {
+		foreach ( array( '', 'results' ) as $tab ) {
+			$_GET['tab'] = $tab;
+			$html        = $this->html();
+			$this->assertStringContainsString( 'Desktop, 1280 pixels', $html );
+			$this->assertStringContainsString( 'Phone, 390 pixels', $html );
+			$this->assertStringContainsString( 'Keep data when the plugin is deleted', $html );
+			$this->assertStringNotContainsString( 'disabled', $this->foot( $html ) );
+		}
+		unset( $_GET['tab'] );
+	}
+
+	public function test_one_width_ticked_is_disabled_with_the_reason(): void {
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'phone' ) ), false );
+		$html = $this->html();
+		$this->assertMatchesRegularExpression( '/data-perfvrt-width="phone" checked=\'checked\' disabled aria-describedby="perfvrt-width-reason"/', $html );
+		$this->assertStringContainsString( 'At least one width stays on.', $html );
+	}
+
+	public function test_the_screens_inputs_are_the_four(): void {
+		Pages::add( home_url( '/about/' ) );
+		$this->assertSame( 4, preg_match_all( '/<input /', $this->html() ) );
+		$this->assertSame( 1, preg_match_all( '/type="url"/', $this->html() ) );
+		$this->assertSame( 3, preg_match_all( '/type="checkbox"/', $this->html() ) );
+	}
+
+	private function foot( string $html ): string {
+		$at = strpos( $html, 'perfvrt-foot' );
+		return false === $at ? '' : substr( $html, $at );
+	}
 }

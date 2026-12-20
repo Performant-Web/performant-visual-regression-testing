@@ -423,4 +423,19 @@ class RunsTest extends WP_UnitTestCase {
 		Runs::finish( $r['run']['id'] );
 		$this->assertLessThanOrEqual( 12 + 4 * 2, $wpdb->num_queries - $queries );
 	}
+
+	public function test_switching_a_width_off_keeps_its_rows(): void {
+		$this->take_before();
+		$rows = static function (): array {
+			return array_values( array_filter( CaptureStore::rows( array( 'kind' => 'before' ) ), static fn( $r ) => 'desktop' === $r['width'] ) );
+		};
+		$kept = $rows();
+		$this->assertCount( 2, $kept );
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'phone' ) ), false );
+		$this->assertSame( array( 'phone' ), array_keys( Runs::widths() ) );
+		$this->take_before();
+		$this->assertSame( $kept, $rows() );
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'desktop', 'phone' ) ), false );
+		$this->assertSame( array( 'desktop', 'phone' ), array_keys( Runs::widths() ) );
+	}
 }
