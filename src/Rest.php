@@ -45,6 +45,15 @@ final class Rest {
 		);
 		register_rest_route(
 			self::NAMESPACE,
+			'/results/(?P<page>\d+)/(?P<width>[a-z]+)',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( self::class, 'result' ),
+				'permission_callback' => $can,
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
 			'/pages',
 			array(
 				array(
@@ -166,6 +175,29 @@ final class Rest {
 	 */
 	public static function results(): WP_REST_Response {
 		return new WP_REST_Response( Results::summary(), 200 );
+	}
+
+	/**
+	 * GET /results/<page>/<width>: one result's differences and both captures' boxes.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function result( WP_REST_Request $request ) {
+		$detail = Results::detail( (int) $request['page'], (string) $request['width'] );
+		if ( null === $detail || null === $detail['result'] ) {
+			return new WP_Error( 'perfvrt_no_result', __( 'That result does not exist.', 'performant-visual-regression-testing' ), array( 'status' => 404 ) );
+		}
+		return new WP_REST_Response(
+			array(
+				'result'     => $detail['result'],
+				'diff'       => $detail['diff'],
+				'diff_count' => $detail['diff_count'],
+				'before'     => $detail['before'],
+				'now'        => $detail['now'],
+			),
+			200
+		);
 	}
 
 	/**

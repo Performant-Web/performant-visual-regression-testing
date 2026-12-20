@@ -300,4 +300,66 @@ class ScreenTest extends WP_UnitTestCase {
 		}
 		$this->assertGreaterThanOrEqual( 0, $wpdb->num_queries - $before );
 	}
+
+	// phpcs:disable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Compact fixtures.
+	private function view( string $view ): string {
+		$_GET['view'] = $view;
+		$html         = $this->html();
+		unset( $_GET['view'] );
+		return $html;
+	}
+
+	private function capture(): string {
+		return (string) wp_json_encode( array( 'docW' => 100, 'docH' => 200, 'truncated' => false, 'els' => array( array( 'k' => 'a', 'x' => 0, 'y' => 0, 'w' => 5, 'h' => 5 ) ) ) );
+	}
+
+	public function test_view_of_a_changed_result(): void {
+		Lifecycle::ensure_site();
+		$diff = array();
+		for ( $i = 1; $i <= 200; $i++ ) {
+			$diff[] = array( 'kind' => 'text', 'name' => "p{$i}" );
+		}
+		$this->row( 1, 'desktop', 'ok', array( 'data' => $this->capture() ) );
+		$this->check_row( 1, 'desktop', 'changed' );
+		global $wpdb;
+		$wpdb->update( Lifecycle::table(), array( 'diff' => wp_json_encode( $diff ), 'diff_count' => 250, 'data' => $this->capture() ), array( 'kind' => 'check' ) ); // phpcs:ignore WordPress.DB
+		$html = $this->view( '1-desktop' );
+		$this->assertStringContainsString( 'Review the differences.', $html );
+		$this->assertSame( 200, substr_count( $html, '<li>' ) );
+		$this->assertStringContainsString( 'and 50 more', $html );
+		$this->assertStringNotContainsString( 'Only the first 1,500 parts', $html );
+		$this->assertStringNotContainsString( 'Nothing was captured.', $html );
+		$this->assertSame( 2, substr_count( $html, '<canvas' ) );
+		$this->assertStringContainsString( 'Back to results', $html );
+	}
+
+	public function test_view_truncated_note(): void {
+		Lifecycle::ensure_site();
+		$this->check_row( 1, 'desktop', 'changed' );
+		global $wpdb;
+		$wpdb->update( Lifecycle::table(), array( 'data' => str_replace( '"truncated":false', '"truncated":true', $this->capture() ) ), array( 'kind' => 'check' ) ); // phpcs:ignore WordPress.DB
+		$this->assertStringContainsString( 'Only the first 1,500 parts of this page are compared.', $this->view( '1-desktop' ) );
+	}
+
+	public function test_view_missing_captures(): void {
+		Lifecycle::ensure_site();
+		$this->check_row( 1, 'desktop', 'http_error' );
+		$html = $this->view( '1-desktop' );
+		$this->assertSame( 2, substr_count( $html, 'Nothing was captured.' ) );
+		$this->assertStringNotContainsString( '<ol', $html );
+		$this->row( 1, 'phone', 'ok', array( 'data' => $this->capture() ) );
+		$this->check_row( 1, 'phone', 'no_before' );
+		global $wpdb;
+		$wpdb->update( Lifecycle::table(), array( 'data' => $this->capture() ), array( 'kind' => 'check', 'width' => 'phone' ) ); // phpcs:ignore WordPress.DB
+		$wpdb->delete( Lifecycle::table(), array( 'kind' => 'before' ) ); // phpcs:ignore WordPress.DB
+		$this->assertSame( 1, substr_count( $this->view( '1-phone' ), 'Nothing was captured.' ) );
+	}
+
+	public function test_view_unknown_result(): void {
+		Lifecycle::ensure_site();
+		foreach ( array( '99-desktop', '1-tablet', 'x' ) as $view ) {
+			$this->assertStringContainsString( 'That result does not exist.', $this->view( $view ) );
+		}
+	}
+	// phpcs:enable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
 }

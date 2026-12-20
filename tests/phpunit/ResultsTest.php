@@ -150,4 +150,44 @@ class ResultsTest extends WP_UnitTestCase {
 		$rows = array_values( array_filter( Results::summary()['rows'], fn( $r ) => 2 === $r['page_id'] ) );
 		$this->assertTrue( $rows[0]['edited'] );
 	}
+
+	// phpcs:disable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Compact fixtures.
+	public function test_line_text_for_each_kind(): void {
+		$cases = array(
+			array( array( 'kind' => 'script_error', 'to' => 'boom' ), 'New script error: boom' ),
+			array( array( 'kind' => 'file_failed', 'to' => 'a.js' ), 'A file no longer loads: a.js' ),
+			array( array( 'kind' => 'image_broken', 'to' => 'a.png' ), 'An image no longer loads: a.png' ),
+			array( array( 'kind' => 'removed', 'name' => 'div', 'inside' => 0 ), 'Gone: div' ),
+			array( array( 'kind' => 'removed', 'name' => 'div', 'inside' => 3 ), 'Gone: div (with 3 parts inside it)' ),
+			array( array( 'kind' => 'added', 'name' => 'p', 'inside' => 2 ), 'New: p (with 2 parts inside it)' ),
+			array( array( 'kind' => 'resized', 'name' => 'div', 'from' => '10 × 20', 'to' => '10 × 30' ), 'div changed size: 10 × 20 → 10 × 30' ),
+			array( array( 'kind' => 'restyled', 'name' => 'p', 'prop' => 'c', 'from' => 'red', 'to' => 'blue' ), 'p: text colour changed, red → blue' ),
+			array( array( 'kind' => 'restyled', 'name' => 'p', 'prop' => 'bg', 'from' => 'a', 'to' => 'b' ), 'p: background changed, a → b' ),
+			array( array( 'kind' => 'restyled', 'name' => 'p', 'prop' => 'ff', 'from' => 'a', 'to' => 'b' ), 'p: font changed, a → b' ),
+			array( array( 'kind' => 'restyled', 'name' => 'p', 'prop' => 'fs', 'from' => '1', 'to' => '2' ), 'p: text size changed, 1 → 2' ),
+			array( array( 'kind' => 'restyled', 'name' => 'p', 'prop' => 'fw', 'from' => '400', 'to' => '700' ), 'p: text weight changed, 400 → 700' ),
+			array( array( 'kind' => 'restyled', 'name' => 'p', 'prop' => 'op', 'from' => '1', 'to' => '0.5' ), 'p: opacity changed, 1 → 0.5' ),
+			array( array( 'kind' => 'moved', 'inside' => 4, 'to' => 12 ), '4 other parts moved, by up to 12 pixels' ),
+			array( array( 'kind' => 'page_size', 'prop' => 'height', 'from' => 900, 'to' => 1000 ), 'The page is 100 pixels taller: 900 → 1000' ),
+			array( array( 'kind' => 'page_size', 'prop' => 'height', 'from' => 1000, 'to' => 900 ), 'The page is 100 pixels shorter: 1000 → 900' ),
+			array( array( 'kind' => 'page_size', 'prop' => 'width', 'from' => 1280, 'to' => 1300 ), 'The page is 20 pixels wider: 1280 → 1300' ),
+			array( array( 'kind' => 'page_size', 'prop' => 'width', 'from' => 1300, 'to' => 1280 ), 'The page is 20 pixels narrower: 1300 → 1280' ),
+			array( array( 'kind' => 'text', 'name' => 'h1' ), 'h1: wording changed' ),
+		);
+		foreach ( $cases as list( $diff, $text ) ) {
+			$this->assertSame( $text, Results::line( $diff ) );
+		}
+		$this->assertSame( 'Gone: &lt;b&gt;', Results::line( array( 'kind' => 'removed', 'name' => '<b>' ) ) );
+	}
+
+	public function test_detail_reads_boxes_only(): void {
+		$data = wp_json_encode( array( 'docW' => 10, 'docH' => 20, 'truncated' => true, 'errors' => array( 'x' ), 'els' => array( array( 'k' => 'a', 'x' => 1, 'y' => 2, 'w' => 3, 'h' => 4, 'tx' => 'secret' ) ) ) );
+		$this->row( 1, 'desktop', 'before', array( 'data' => $data ) );
+		$this->row( 1, 'desktop', 'check', array( 'result' => 'changed', 'data' => $data, 'diff' => '[]' ) );
+		$detail = Results::detail( 1, 'desktop' );
+		$this->assertSame( array( 'k' => 'a', 'x' => 1, 'y' => 2, 'w' => 3, 'h' => 4 ), $detail['now']['els'][0] );
+		$this->assertSame( array( 'docW', 'docH', 'truncated', 'els' ), array_keys( $detail['before'] ) );
+		$this->assertNull( Results::detail( 99, 'desktop' ) );
+	}
+	// phpcs:enable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
 }

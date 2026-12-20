@@ -123,6 +123,11 @@ final class Screen {
 		self::header();
 		echo '<noscript><p>' . esc_html__( 'Checks and the buttons on this screen need JavaScript. You can still read the last results.', 'performant-visual-regression-testing' ) . '</p></noscript>';
 		self::actions( $run );
+		if ( isset( $_GET['view'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification -- Reads which result to show.
+			ResultsTab::view( sanitize_text_field( wp_unslash( $_GET['view'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
+			echo '</div>';
+			return;
+		}
 		$tab = ResultsTab::nav();
 		'results' === $tab ? ResultsTab::render() : self::pages_tab( $run );
 		echo '</div>';

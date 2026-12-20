@@ -69,6 +69,155 @@ final class Results {
 	}
 
 	/**
+	 * One page and width: the check's label, differences and both captures' boxes. Reads `data` and `diff`
+	 * of this page and width only (two rows). Null when the page or width is unknown.
+	 *
+	 * @param int    $page_id The page.
+	 * @param string $width   desktop or phone.
+	 * @return array<string, mixed>|null
+	 */
+	public static function detail( int $page_id, string $width ): ?array {
+		$found = null;
+		foreach ( self::summary()['rows'] as $row ) {
+			if ( $page_id === $row['page_id'] && $width === $row['width'] ) {
+				$found = $row;
+			}
+		}
+		if ( null === $found ) {
+			return null;
+		}
+		$found['diff']   = array();
+		$found['before'] = null;
+		$found['now']    = null;
+		if ( null === $found['result'] ) {
+			return $found;
+		}
+		$check = CaptureStore::get( $page_id, $width, 'check' );
+		if ( null !== $check ) {
+			$diff            = json_decode( (string) $check['diff'], true );
+			$found['diff']   = is_array( $diff ) ? array_values( $diff ) : array();
+			$found['now']    = self::boxes( $check['data'] );
+			$before          = 'no_before' === $found['result'] ? null : CaptureStore::get( $page_id, $width, 'before' );
+			$found['before'] = null === $before ? null : self::boxes( $before['data'] );
+		}
+		return $found;
+	}
+
+	/**
+	 * A stored capture reduced to numbers: the page size and each part's key and box.
+	 *
+	 * @param mixed $data The capture's JSON, or null.
+	 * @return array<string, mixed>|null
+	 */
+	private static function boxes( $data ): ?array {
+		$capture = is_string( $data ) ? json_decode( $data, true ) : null;
+		if ( ! is_array( $capture ) || ! isset( $capture['els'] ) || ! is_array( $capture['els'] ) ) {
+			return null;
+		}
+		$els = array();
+		foreach ( $capture['els'] as $part ) {
+			$els[] = array(
+				'k' => (string) ( $part['k'] ?? '' ),
+				'x' => (int) ( $part['x'] ?? 0 ),
+				'y' => (int) ( $part['y'] ?? 0 ),
+				'w' => (int) ( $part['w'] ?? 0 ),
+				'h' => (int) ( $part['h'] ?? 0 ),
+			);
+		}
+		return array(
+			'docW'      => (int) ( $capture['docW'] ?? 0 ),
+			'docH'      => (int) ( $capture['docH'] ?? 0 ),
+			'truncated' => ! empty( $capture['truncated'] ),
+			'els'       => $els,
+		);
+	}
+
+	/**
+	 * One stored difference as F5's "Shown as" text, escaped.
+	 *
+	 * @param array<string, mixed> $diff A stored difference.
+	 */
+	public static function line( array $diff ): string {
+		$e    = static fn( $value ): string => esc_html( (string) ( $value ?? '' ) );
+		$name = $e( $diff['name'] ?? '' );
+		$from = $e( $diff['from'] ?? '' );
+		$to   = $e( $diff['to'] ?? '' );
+		$in   = (int) ( $diff['inside'] ?? 0 );
+		switch ( $diff['kind'] ?? '' ) {
+			case 'script_error':
+				/* translators: %s: the error message. */
+				return sprintf( __( 'New script error: %s', 'performant-visual-regression-testing' ), $to );
+			case 'file_failed':
+				/* translators: %s: the address of the file. */
+				return sprintf( __( 'A file no longer loads: %s', 'performant-visual-regression-testing' ), $to );
+			case 'image_broken':
+				/* translators: %s: the address of the image. */
+				return sprintf( __( 'An image no longer loads: %s', 'performant-visual-regression-testing' ), $to );
+			case 'removed':
+				/* translators: %d: how many parts were inside it. */
+				$inner = $in > 0 ? sprintf( __( ' (with %d parts inside it)', 'performant-visual-regression-testing' ), $in ) : '';
+				/* translators: %s: the name of the part. */
+				return sprintf( __( 'Gone: %s', 'performant-visual-regression-testing' ), $name ) . $inner;
+			case 'added':
+				/* translators: %d: how many parts are inside it. */
+				$inner = $in > 0 ? sprintf( __( ' (with %d parts inside it)', 'performant-visual-regression-testing' ), $in ) : '';
+				/* translators: %s: the name of the part. */
+				return sprintf( __( 'New: %s', 'performant-visual-regression-testing' ), $name ) . $inner;
+			case 'resized':
+				/* translators: 1: the name of the part, 2: the old size, 3: the new size. */
+				return sprintf( __( '%1$s changed size: %2$s → %3$s', 'performant-visual-regression-testing' ), $name, $from, $to );
+			case 'restyled':
+				/* translators: 1: the name of the part, 2: the property, 3: the old value, 4: the new value. */
+				return sprintf( __( '%1$s: %2$s changed, %3$s → %4$s', 'performant-visual-regression-testing' ), $name, esc_html( self::prop_word( (string) ( $diff['prop'] ?? '' ) ) ), $from, $to );
+			case 'moved':
+				/* translators: 1: how many parts moved, 2: the largest move in pixels. */
+				return sprintf( __( '%1$d other parts moved, by up to %2$s pixels', 'performant-visual-regression-testing' ), $in, $to );
+			case 'page_size':
+				return self::page_size_line( $diff );
+			case 'text':
+				/* translators: %s: the name of the part. */
+				return sprintf( __( '%s: wording changed', 'performant-visual-regression-testing' ), $name );
+		}
+		return '';
+	}
+
+	/**
+	 * The text of a restyled property.
+	 *
+	 * @param string $prop c, bg, ff, fs, fw or op.
+	 */
+	private static function prop_word( string $prop ): string {
+		$words = array(
+			'c'  => __( 'text colour', 'performant-visual-regression-testing' ),
+			'bg' => __( 'background', 'performant-visual-regression-testing' ),
+			'ff' => __( 'font', 'performant-visual-regression-testing' ),
+			'fs' => __( 'text size', 'performant-visual-regression-testing' ),
+			'fw' => __( 'text weight', 'performant-visual-regression-testing' ),
+			'op' => __( 'opacity', 'performant-visual-regression-testing' ),
+		);
+		return $words[ $prop ] ?? $prop;
+	}
+
+	/**
+	 * The page-size line: taller, shorter, wider or narrower.
+	 *
+	 * @param array<string, mixed> $diff The difference (prop height|width, from, to).
+	 */
+	private static function page_size_line( array $diff ): string {
+		$from = (int) ( $diff['from'] ?? 0 );
+		$to   = (int) ( $diff['to'] ?? 0 );
+		$n    = abs( $to - $from );
+		if ( 'width' === ( $diff['prop'] ?? '' ) ) {
+			/* translators: 1: pixels, 2: old width, 3: new width. */
+			$text = $to > $from ? __( 'The page is %1$d pixels wider: %2$d → %3$d', 'performant-visual-regression-testing' ) : __( 'The page is %1$d pixels narrower: %2$d → %3$d', 'performant-visual-regression-testing' );
+		} else {
+			/* translators: 1: pixels, 2: old height, 3: new height. */
+			$text = $to > $from ? __( 'The page is %1$d pixels taller: %2$d → %3$d', 'performant-visual-regression-testing' ) : __( 'The page is %1$d pixels shorter: %2$d → %3$d', 'performant-visual-regression-testing' );
+		}
+		return sprintf( $text, $n, $from, $to );
+	}
+
+	/**
 	 * Whether any width in use has an `ok` Before.
 	 */
 	public static function has_before(): bool {
