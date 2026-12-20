@@ -369,10 +369,7 @@ final class Results {
 	 * @return string[]
 	 */
 	public static function widths(): array {
-		$settings = get_option( 'perfvrt_settings', array() );
-		$use      = is_array( $settings ) && isset( $settings['widths'] ) && is_array( $settings['widths'] ) ? $settings['widths'] : CaptureStore::WIDTHS;
-		$out      = array_values( array_intersect( CaptureStore::WIDTHS, $use ) );
-		return array() === $out ? CaptureStore::WIDTHS : $out;
+		return array_keys( Runs::widths() );
 	}
 
 	/**
