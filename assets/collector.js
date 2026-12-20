@@ -61,7 +61,7 @@
 		try {
 			const url = new URL( source, doc.baseURI );
 			return cut( url.pathname + url.search, 200 );
-		} catch ( e ) {
+		} catch {
 			return cut( source, 200 );
 		}
 	}
@@ -165,7 +165,7 @@
 			const kept = url.search.replace( /^\?/, '' ).split( '&' ).filter( ( pair ) => pair !== '' && ! /^perfvrt_capture(=|$)/.test( pair ) );
 			url.search = kept.join( '&' );
 			return cut( url.href, 2000 );
-		} catch ( e ) {
+		} catch {
 			return cut( href, 2000 );
 		}
 	}
