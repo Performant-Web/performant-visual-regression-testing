@@ -16,7 +16,10 @@ final class Pages {
 
 	public const OPTION = 'perfvrt_pages';
 
-	private const MAX_URL = 500;
+	private const MAX_URL     = 500;
+	private const MAX_KEY     = 310;
+	private const MAX_NAME    = 100;
+	private const MAX_IGNORES = 50;
 
 	/**
 	 * Add the home page as page 1 when no pages option exists. An existing option, even an empty one, is left alone.
@@ -115,6 +118,108 @@ final class Pages {
 		update_option( self::OPTION, $data, false );
 		CaptureStore::delete_page( $id );
 		return true;
+	}
+
+	/**
+	 * Add a part to a page's ignore list (F6). Listing a key twice changes nothing.
+	 *
+	 * @param int    $id   Page id.
+	 * @param string $key  The part's key.
+	 * @param string $name The part's name.
+	 * @return array<string, mixed>|WP_Error The page.
+	 */
+	public static function ignore( int $id, string $key, string $name ) {
+		$data  = self::load();
+		$index = self::index( $data, $id );
+		if ( null === $index ) {
+			return self::no_page();
+		}
+		if ( '' === $key || strlen( $key ) > self::MAX_KEY || strlen( $name ) > self::MAX_NAME ) {
+			return new WP_Error( 'perfvrt_bad_key', __( 'That part cannot be ignored.', 'performant-visual-regression-testing' ), array( 'status' => 400 ) );
+		}
+		$list = self::ignore_list( $data['pages'][ $index ] );
+		if ( in_array( $key, array_column( $list, 'key' ), true ) ) {
+			return $data['pages'][ $index ];
+		}
+		if ( count( $list ) >= self::MAX_IGNORES ) {
+			return new WP_Error( 'perfvrt_ignore_cap', __( '50 ignored parts is the limit for a page.', 'performant-visual-regression-testing' ), array( 'status' => 409 ) );
+		}
+		$list[]                             = array(
+			'key'  => $key,
+			'name' => $name,
+		);
+		$data['pages'][ $index ]['ignores'] = $list;
+		update_option( self::OPTION, $data, false );
+		return $data['pages'][ $index ];
+	}
+
+	/**
+	 * Take a part off a page's ignore list. A key that is not listed changes nothing.
+	 *
+	 * @param int    $id  Page id.
+	 * @param string $key The part's key.
+	 * @return array<string, mixed>|WP_Error The page.
+	 */
+	public static function unignore( int $id, string $key ) {
+		$data  = self::load();
+		$index = self::index( $data, $id );
+		if ( null === $index ) {
+			return self::no_page();
+		}
+		$list = self::ignore_list( $data['pages'][ $index ] );
+		$kept = array_values(
+			array_filter(
+				$list,
+				static function ( array $entry ) use ( $key ): bool {
+					return $entry['key'] !== $key;
+				}
+			)
+		);
+		if ( count( $kept ) !== count( $list ) ) {
+			$data['pages'][ $index ]['ignores'] = $kept;
+			update_option( self::OPTION, $data, false );
+		}
+		return $data['pages'][ $index ];
+	}
+
+	/**
+	 * A page's ignored parts as `{ key, name }` entries (a bare key string is read as its own name).
+	 *
+	 * @param array<string, mixed> $page The page.
+	 * @return array<int, array{key: string, name: string}>
+	 */
+	public static function ignore_list( array $page ): array {
+		$list = array();
+		foreach ( is_array( $page['ignores'] ?? null ) ? $page['ignores'] : array() as $entry ) {
+			$key    = (string) ( is_array( $entry ) ? ( $entry['key'] ?? '' ) : $entry );
+			$list[] = array(
+				'key'  => $key,
+				'name' => (string) ( is_array( $entry ) ? ( $entry['name'] ?? $key ) : $key ),
+			);
+		}
+		return $list;
+	}
+
+	/**
+	 * Where a page sits in the loaded list.
+	 *
+	 * @param array{next_id: int, pages: array<int, array<string, mixed>>} $data The option's value.
+	 * @param int                                                          $id   Page id.
+	 */
+	private static function index( array $data, int $id ): ?int {
+		foreach ( $data['pages'] as $index => $page ) {
+			if ( (int) $page['id'] === $id ) {
+				return $index;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The 404 for an unknown page.
+	 */
+	private static function no_page(): WP_Error {
+		return new WP_Error( 'perfvrt_no_page', __( 'That page is not watched.', 'performant-visual-regression-testing' ), array( 'status' => 404 ) );
 	}
 
 	/**

@@ -146,4 +146,26 @@ class PagesTest extends WP_UnitTestCase {
 		$this->assertSame( 3, Pages::add( '/contact/' )['id'] );
 		$this->assertSame( 'perfvrt_no_page', Pages::remove( 99 )->get_error_code() );
 	}
+
+	public function test_ignore_cap_twice_and_unknown_page(): void {
+		$id = Pages::all()[0]['id'];
+		for ( $i = 1; $i <= 50; $i++ ) {
+			$this->assertIsArray( Pages::ignore( $id, "k{$i}", "n{$i}" ) );
+		}
+		$over = Pages::ignore( $id, 'k51', 'n51' );
+		$this->assertSame( 'perfvrt_ignore_cap', $over->get_error_code() );
+		$this->assertSame( 409, $over->get_error_data()['status'] );
+		$this->assertSame( '50 ignored parts is the limit for a page.', $over->get_error_message() );
+		$this->assertCount( 50, Pages::get( $id )['ignores'] );
+		$this->assertIsArray( Pages::ignore( $id, 'k1', 'n1' ) );
+		$this->assertCount( 50, Pages::get( $id )['ignores'] );
+
+		$this->assertSame( 'perfvrt_no_page', Pages::ignore( 99, 'k', 'n' )->get_error_code() );
+		$this->assertSame( 'perfvrt_no_page', Pages::unignore( 99, 'k' )->get_error_code() );
+		$this->assertSame( 'perfvrt_bad_key', Pages::ignore( $id, str_repeat( 'a', 311 ), 'n' )->get_error_code() );
+		$this->assertSame( 'perfvrt_bad_key', Pages::ignore( $id, 'k', str_repeat( 'a', 101 ) )->get_error_code() );
+		Pages::unignore( $id, 'k1' );
+		Pages::unignore( $id, 'not-listed' );
+		$this->assertCount( 49, Pages::get( $id )['ignores'] );
+	}
 }

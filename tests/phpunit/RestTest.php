@@ -280,4 +280,25 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 404, $this->call( 'GET', '/results/1/phone' )->get_status() );
 	}
 	// phpcs:enable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+
+	public function test_ignore_routes(): void {
+		$this->assertSame( 404, $this->call( 'POST', '/pages/99/ignores', array( 'key' => 'k' ) )->get_status() );
+		$this->assertSame( 404, $this->call( 'DELETE', '/pages/99/ignores', array( 'key' => 'k' ) )->get_status() );
+		$ok = $this->call( 'POST', '/pages/1/ignores', array( 'key' => 'main>a.cta[1]' ) );
+		$this->assertSame( 200, $ok->get_status() );
+		$this->assertSame( 'a.cta[1]', $ok->get_data()['ignores'][0]['name'] );
+		$gone = $this->call( 'DELETE', '/pages/1/ignores', array( 'key' => 'main>a.cta[1]' ) );
+		$this->assertSame( array(), $gone->get_data()['ignores'] );
+
+		$this->call( 'POST', '/runs', array( 'type' => 'before' ) );
+		foreach ( array( 'POST', 'DELETE' ) as $method ) {
+			$busy = $this->call( $method, '/pages/1/ignores', array( 'key' => 'k' ) );
+			$this->assertSame( 409, $busy->get_status() );
+			$this->assertSame( 'perfvrt_busy', $busy->get_data()['code'] );
+		}
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->call( 'POST', '/pages/1/ignores', array( 'key' => 'k' ) )->get_status() );
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->call( 'DELETE', '/pages/1/ignores', array( 'key' => 'k' ) )->get_status() );
+	}
 }

@@ -182,6 +182,47 @@ final class CaptureStore {
 	}
 
 	/**
+	 * A page's `before` and `check` rows with their data, in one query.
+	 *
+	 * @param int $page_id The page.
+	 * @return array<string, array<string, array<string, mixed>>> Kind → width → full row.
+	 */
+	public static function compare_rows( int $page_id ): array {
+		global $wpdb;
+
+		$table = Lifecycle::table();
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `{$table}` WHERE page_id = %d AND kind IN ('before','check')", $page_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table name.
+		$out   = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$out[ $row['kind'] ][ $row['width'] ] = $row;
+		}
+		return $out;
+	}
+
+	/**
+	 * Rewrite a stored check's comparison (result, differences, their total) after the left-out parts changed.
+	 *
+	 * @param int    $row_id     The check row's id.
+	 * @param string $result     The new result.
+	 * @param string $diff       The differences as JSON.
+	 * @param int    $diff_count Their true total.
+	 */
+	public static function set_comparison( int $row_id, string $result, string $diff, int $diff_count ): void {
+		global $wpdb;
+		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Nothing to cache.
+			Lifecycle::table(),
+			array(
+				'result'     => $result,
+				'diff'       => $diff,
+				'diff_count' => $diff_count,
+			),
+			array( 'id' => $row_id ),
+			array( '%s', '%s', '%d' ),
+			array( '%d' )
+		);
+	}
+
+	/**
 	 * The distinct run ids of all rows.
 	 *
 	 * @return string[]

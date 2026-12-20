@@ -322,7 +322,7 @@ final class Runs {
 	}
 
 	/**
-	 * The part keys of a list that is either `[ key, … ]` or `[ key => … ]`.
+	 * The part keys of a list that is `[ key, … ]`, `[ key => … ]` or `[ { key, name }, … ]`.
 	 *
 	 * @param mixed $items The list.
 	 * @return string[]
@@ -330,7 +330,7 @@ final class Runs {
 	private static function keys( $items ): array {
 		$keys = array();
 		foreach ( is_array( $items ) ? $items : array() as $key => $value ) {
-			$keys[] = (string) ( is_int( $key ) ? $value : $key );
+			$keys[] = (string) ( is_array( $value ) ? ( $value['key'] ?? '' ) : ( is_int( $key ) ? $value : $key ) );
 		}
 		return $keys;
 	}

@@ -27,6 +27,14 @@
 		apiFetch( { path: base + '/pages/' + button.getAttribute( 'data-perfvrt-remove' ), method: 'DELETE' } ).then( reload, failed );
 	}
 
+	function ignores( button, method, key ) {
+		apiFetch( {
+			path: base + '/pages/' + button.getAttribute( 'data-perfvrt-for' ) + '/ignores',
+			method: method,
+			data: { key: key }
+		} ).then( reload, failed );
+	}
+
 	function cancel() {
 		apiFetch( { path: base + '/runs/cancel', method: 'POST' } ).then( reload, failed );
 	}
@@ -40,6 +48,10 @@
 			add();
 		} else if ( button.hasAttribute( 'data-perfvrt-remove' ) ) {
 			remove( button );
+		} else if ( button.hasAttribute( 'data-perfvrt-ignore' ) ) {
+			ignores( button, 'POST', button.getAttribute( 'data-perfvrt-ignore' ) );
+		} else if ( button.hasAttribute( 'data-perfvrt-unignore' ) ) {
+			ignores( button, 'DELETE', button.getAttribute( 'data-perfvrt-unignore' ) );
 		} else if ( button.hasAttribute( 'data-perfvrt-cancel' ) ) {
 			cancel();
 		}

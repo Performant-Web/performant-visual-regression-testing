@@ -8,6 +8,7 @@
 namespace Performant\VisualRegression\Admin;
 
 use Performant\VisualRegression\Results;
+use Performant\VisualRegression\Runs;
 use Performant\VisualRegression\Status;
 
 /**
@@ -152,8 +153,13 @@ final class ResultsTab {
 	private static function differences( array $detail ): void {
 		if ( array() !== $detail['diff'] ) {
 			echo '<ol class="perfvrt-diff">';
+			$idle = null === Runs::active();
 			foreach ( $detail['diff'] as $diff ) {
-				echo '<li>' . Results::line( (array) $diff ) . '</li>'; // phpcs:ignore WordPress.Security.EscapeOutput -- Results::line() escapes.
+				echo '<li>' . Results::line( (array) $diff ); // phpcs:ignore WordPress.Security.EscapeOutput -- Results::line() escapes.
+				if ( $idle && ! empty( $diff['key'] ) ) {
+					echo ' <button type="button" class="button-link" data-perfvrt-ignore="' . esc_attr( (string) $diff['key'] ) . '" data-perfvrt-for="' . esc_attr( (string) $detail['page_id'] ) . '">' . esc_html__( 'Ignore this part', 'performant-visual-regression-testing' ) . '</button>';
+				}
+				echo '</li>';
 			}
 			echo '</ol>';
 			$more = (int) $detail['diff_count'] - count( $detail['diff'] );

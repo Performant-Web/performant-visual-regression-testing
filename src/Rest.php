@@ -85,6 +85,34 @@ final class Rest {
 		);
 		register_rest_route(
 			self::NAMESPACE,
+			'/pages/(?P<id>\d+)/ignores',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( self::class, 'ignore_part' ),
+					'permission_callback' => $can,
+					'args'                => array(
+						'key' => array(
+							'type'     => 'string',
+							'required' => true,
+						),
+					),
+				),
+				array(
+					'methods'             => WP_REST_Server::DELETABLE,
+					'callback'            => array( self::class, 'unignore_part' ),
+					'permission_callback' => $can,
+					'args'                => array(
+						'key' => array(
+							'type'     => 'string',
+							'required' => true,
+						),
+					),
+				),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
 			'/runs',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -242,6 +270,59 @@ final class Rest {
 			array(
 				'deleted' => true,
 				'id'      => $id,
+			),
+			200
+		);
+	}
+
+	/**
+	 * POST /pages/<id>/ignores: leave a part out of the page's checks and compare again.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function ignore_part( WP_REST_Request $request ) {
+		$busy = self::busy();
+		if ( $busy ) {
+			return $busy;
+		}
+		$id   = (int) $request['id'];
+		$key  = (string) $request['key'];
+		$page = Pages::ignore( $id, $key, Results::part_name( $id, $key ) );
+		return self::ignores_response( $id, $page );
+	}
+
+	/**
+	 * DELETE /pages/<id>/ignores: stop leaving a part out and compare again.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function unignore_part( WP_REST_Request $request ) {
+		$busy = self::busy();
+		if ( $busy ) {
+			return $busy;
+		}
+		$id = (int) $request['id'];
+		return self::ignores_response( $id, Pages::unignore( $id, (string) $request['key'] ) );
+	}
+
+	/**
+	 * Compare again and answer with the page's ignore list and new results.
+	 *
+	 * @param int                           $id   Page id.
+	 * @param array<string, mixed>|WP_Error $page What Pages returned.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	private static function ignores_response( int $id, $page ) {
+		if ( is_wp_error( $page ) ) {
+			return $page;
+		}
+		Results::compare_again( $id );
+		return new WP_REST_Response(
+			array(
+				'ignores' => Pages::ignore_list( $page ),
+				'results' => Results::for_page( $id ),
 			),
 			200
 		);

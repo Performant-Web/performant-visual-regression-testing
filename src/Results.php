@@ -133,6 +133,63 @@ final class Results {
 	}
 
 	/**
+	 * Compare a page's stored Before and check again, with the Before's skip list and the page's ignore list
+	 * left out, and rewrite the check rows (F6). Both widths, in use or not. No capture, no frame load.
+	 *
+	 * @param int $page_id The page.
+	 */
+	public static function compare_again( int $page_id ): void {
+		$rows = CaptureStore::compare_rows( $page_id );
+		$page = Pages::get( $page_id );
+		if ( null === $page ) {
+			return;
+		}
+		$ignored = array_column( Pages::ignore_list( $page ), 'key' );
+		foreach ( $rows['check'] ?? array() as $width => $check ) {
+			$before = $rows['before'][ $width ] ?? null;
+			if ( null === $before || 'ok' !== $before['state'] || 'ok' !== $check['state'] ) {
+				continue;
+			}
+			$old  = json_decode( (string) $before['data'], true );
+			$now  = json_decode( (string) $check['data'], true );
+			$skip = json_decode( (string) $before['skip'], true );
+			$out  = array_merge( is_array( $skip ) ? array_map( 'strval', $skip ) : array(), $ignored );
+			$diff = Comparer::compare( is_array( $old ) ? $old : array(), is_array( $now ) ? $now : array(), array_values( array_unique( $out ) ), Comparer::tolerance() );
+			CaptureStore::set_comparison( (int) $check['id'], Comparer::result( $before, (string) $check['state'], $diff['diff'] ), (string) wp_json_encode( $diff['diff'] ), $diff['count'] );
+		}
+	}
+
+	/**
+	 * The name of a part as the page's stored differences show it, else the key's last step.
+	 *
+	 * @param int    $page_id The page.
+	 * @param string $key     The part's key.
+	 */
+	public static function part_name( int $page_id, string $key ): string {
+		foreach ( CaptureStore::WIDTHS as $width ) {
+			$check = CaptureStore::get( $page_id, $width, 'check' );
+			$diff  = null === $check ? null : json_decode( (string) $check['diff'], true );
+			foreach ( is_array( $diff ) ? $diff : array() as $line ) {
+				if ( ( $line['key'] ?? null ) === $key && '' !== (string) ( $line['name'] ?? '' ) ) {
+					return substr( (string) $line['name'], 0, 100 );
+				}
+			}
+		}
+		$steps = explode( '>', $key );
+		return substr( (string) end( $steps ), 0, 100 );
+	}
+
+	/**
+	 * A page's results per width, as the summary lists them.
+	 *
+	 * @param int $page_id The page.
+	 * @return list<array<string, mixed>>
+	 */
+	public static function for_page( int $page_id ): array {
+		return array_values( array_filter( self::summary()['rows'], static fn( $row ) => $page_id === $row['page_id'] ) );
+	}
+
+	/**
 	 * One stored difference as F5's "Shown as" text, escaped.
 	 *
 	 * @param array<string, mixed> $diff A stored difference.
