@@ -25,6 +25,20 @@ final class Status {
 	public const RESULTS = array( 'unreachable', 'http_error', 'timeout', 'blocked', 'off_site', 'redirected', 'not_marked', 'rejected', 'no_before', 'changed', 'text_only', 'same' );
 
 	/**
+	 * A page's result: the earliest of its widths' results in F5's table.
+	 *
+	 * @param string[] $width_results The results of the page's widths.
+	 */
+	public static function page_result( array $width_results ): string {
+		foreach ( self::RESULTS as $result ) {
+			if ( in_array( $result, $width_results, true ) ) {
+				return $result;
+			}
+		}
+		return 'same';
+	}
+
+	/**
 	 * The short label of a result.
 	 *
 	 * @param string   $result A stored result or capture state.

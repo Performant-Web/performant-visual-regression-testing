@@ -55,4 +55,10 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertSame( array(), Status::GUIDES );
 		$this->assertSame( '', Status::learn_more( 'timeout' ) );
 	}
+
+	public function test_page_result_is_the_earliest(): void {
+		$this->assertSame( 'http_error', Status::page_result( array( 'same', 'http_error' ) ) );
+		$this->assertSame( 'changed', Status::page_result( array( 'text_only', 'changed' ) ) );
+		$this->assertSame( 'same', Status::page_result( array( 'same' ) ) );
+	}
 }
