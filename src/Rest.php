@@ -1,0 +1,282 @@
+<?php
+/**
+ * REST routes for the screen (SPEC §9: every action is a call here, there is no form handler).
+ *
+ * @package Performant\VisualRegression
+ */
+
+namespace Performant\VisualRegression;
+
+use WP_Error;
+use WP_REST_Request;
+use WP_REST_Response;
+use WP_REST_Server;
+
+/**
+ * Routes under `performant-vrt/v1` for pages and Before runs. Each route needs the capability (filter
+ * `perfvrt_capability`) and, for cookie sign-in, WordPress's REST nonce. Errors are WP_Errors.
+ */
+final class Rest {
+
+	public const NAMESPACE = 'performant-vrt/v1';
+
+	private const RUN = '(?P<run>[0-9a-f]{32})';
+
+	/**
+	 * Hook the route registration.
+	 */
+	public static function register(): void {
+		add_action( 'rest_api_init', array( self::class, 'routes' ) );
+	}
+
+	/**
+	 * Register the milestone 1 routes.
+	 */
+	public static function routes(): void {
+		$can = array( self::class, 'can' );
+		register_rest_route(
+			self::NAMESPACE,
+			'/pages',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( self::class, 'list_pages' ),
+					'permission_callback' => $can,
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( self::class, 'add_page' ),
+					'permission_callback' => $can,
+					'args'                => array(
+						'url' => array(
+							'type'     => 'string',
+							'required' => true,
+						),
+					),
+				),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
+			'/pages/(?P<id>\d+)',
+			array(
+				'methods'             => WP_REST_Server::DELETABLE,
+				'callback'            => array( self::class, 'delete_page' ),
+				'permission_callback' => $can,
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
+			'/runs',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( self::class, 'start_run' ),
+				'permission_callback' => $can,
+				'args'                => array(
+					'type'  => array(
+						'type'     => 'string',
+						'enum'     => array( 'before' ),
+						'required' => true,
+					),
+					'pages' => array(
+						'type'  => 'array',
+						'items' => array( 'type' => 'integer' ),
+					),
+				),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
+			'/runs/cancel',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( self::class, 'cancel_run' ),
+				'permission_callback' => $can,
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
+			'/runs/' . self::RUN . '/captures',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( self::class, 'save_capture' ),
+				'permission_callback' => $can,
+				'args'                => array(
+					'page'    => array(
+						'type'     => 'integer',
+						'required' => true,
+					),
+					'width'   => array(
+						'type'     => 'string',
+						'enum'     => CaptureStore::WIDTHS,
+						'required' => true,
+					),
+					'pass'    => array(
+						'type'     => 'integer',
+						'required' => true,
+					),
+					'state'   => array(
+						'type'     => 'string',
+						'enum'     => CaptureStore::STATES,
+						'required' => true,
+					),
+					'status'  => array( 'type' => array( 'integer', 'null' ) ),
+					'capture' => array( 'type' => 'string' ),
+				),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
+			'/runs/' . self::RUN . '/finish',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( self::class, 'finish_run' ),
+				'permission_callback' => $can,
+			)
+		);
+	}
+
+	/**
+	 * Permission for every route: 401 when logged out, 403 without the capability.
+	 *
+	 * @return true|WP_Error
+	 */
+	public static function can() {
+		if ( current_user_can( (string) apply_filters( 'perfvrt_capability', 'manage_options' ) ) ) {
+			return true;
+		}
+		return new WP_Error(
+			'rest_forbidden',
+			__( 'Sorry, you are not allowed to do that.', 'performant-visual-regression-testing' ),
+			array( 'status' => rest_authorization_required_code() )
+		);
+	}
+
+	/**
+	 * GET /pages.
+	 */
+	public static function list_pages(): WP_REST_Response {
+		return new WP_REST_Response( Pages::all(), 200 );
+	}
+
+	/**
+	 * POST /pages.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function add_page( WP_REST_Request $request ) {
+		$busy = self::busy();
+		if ( $busy ) {
+			return $busy;
+		}
+		$page = Pages::add( (string) $request['url'] );
+		return is_wp_error( $page ) ? $page : new WP_REST_Response( $page, 201 );
+	}
+
+	/**
+	 * DELETE /pages/<id>.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function delete_page( WP_REST_Request $request ) {
+		$busy = self::busy();
+		if ( $busy ) {
+			return $busy;
+		}
+		$id     = (int) $request['id'];
+		$result = Pages::remove( $id );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return new WP_REST_Response(
+			array(
+				'deleted' => true,
+				'id'      => $id,
+			),
+			200
+		);
+	}
+
+	/**
+	 * POST /runs.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function start_run( WP_REST_Request $request ) {
+		$pages  = $request['pages'];
+		$result = Runs::start( (string) $request['type'], is_array( $pages ) ? $pages : null, get_current_user_id() );
+		if ( is_wp_error( $result ) ) {
+			return 'perfvrt_busy' === $result->get_error_code() ? ( self::busy() ?? $result ) : $result;
+		}
+		return new WP_REST_Response( $result, 201 );
+	}
+
+	/**
+	 * POST /runs/cancel.
+	 */
+	public static function cancel_run(): WP_REST_Response {
+		wp_cache_delete( Runs::OPTION, 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
+		$existed = is_array( get_option( Runs::OPTION, false ) );
+		Runs::cancel();
+		return new WP_REST_Response( array( 'cancelled' => $existed ), 200 );
+	}
+
+	/**
+	 * POST /runs/<run>/captures.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function save_capture( WP_REST_Request $request ) {
+		$status  = $request['status'];
+		$capture = $request['capture'];
+		$result  = Runs::save(
+			(string) $request['run'],
+			(int) $request['page'],
+			(string) $request['width'],
+			(int) $request['pass'],
+			(string) $request['state'],
+			null === $status ? null : (int) $status,
+			null === $capture ? null : (string) $capture
+		);
+		return is_wp_error( $result ) ? $result : new WP_REST_Response( array( 'saved' => true ), 200 );
+	}
+
+	/**
+	 * POST /runs/<run>/finish.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function finish_run( WP_REST_Request $request ) {
+		$result = Runs::finish( (string) $request['run'] );
+		return is_wp_error( $result ) ? $result : new WP_REST_Response( $result, 200 );
+	}
+
+	/**
+	 * F4's 409 while a run is active, or null when none is.
+	 */
+	private static function busy(): ?WP_Error {
+		$run = Runs::active();
+		if ( null === $run ) {
+			return null;
+		}
+		$user = get_userdata( (int) $run['user'] );
+		$name = $user ? $user->display_name : '';
+		/* translators: 1: administrator's name, 2: time of day. */
+		$text = __( 'A run started by %1$s at %2$s is in progress.', 'performant-visual-regression-testing' );
+		return new WP_Error(
+			'perfvrt_busy',
+			sprintf( $text, $name, wp_date( (string) get_option( 'time_format' ), (int) $run['started'] ) ),
+			array(
+				'status'  => 409,
+				'user'    => $name,
+				'started' => (int) $run['started'],
+			)
+		);
+	}
+}

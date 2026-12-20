@@ -30,6 +30,7 @@ final class Plugin {
 
 		Lifecycle::register();
 		CaptureMode::register();
+		Rest::register();
 
 		/**
 		 * Fires once the plugin has booted.

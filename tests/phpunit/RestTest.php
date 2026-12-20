@@ -1,0 +1,240 @@
+<?php
+/**
+ * Rest: the milestone 1 routes, permissions and the busy rule.
+ *
+ * @package Performant\VisualRegression
+ */
+
+namespace Performant\VisualRegression\Tests;
+
+use Performant\VisualRegression\Lifecycle;
+use Performant\VisualRegression\Pages;
+use WP_REST_Request;
+use WP_REST_Server;
+use WP_UnitTestCase;
+
+/**
+ * Covers SPEC §9 REST and F1, F3, F4 through the routes.
+ */
+class RestTest extends WP_UnitTestCase {
+
+	private const NS = '/performant-vrt/v1';
+
+	/**
+	 * Administrator id.
+	 *
+	 * @var int
+	 */
+	private $admin;
+
+	public function set_up() {
+		parent::set_up();
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$this->drop_table();
+		foreach ( array( 'perfvrt_pages', 'perfvrt_run', 'perfvrt_snapshots', 'perfvrt_settings' ) as $option ) {
+			delete_option( $option );
+		}
+		Lifecycle::install_site();
+		Pages::add( home_url( '/about/' ) );
+		$this->admin = self::factory()->user->create(
+			array(
+				'role'         => 'administrator',
+				'display_name' => 'Ada',
+			)
+		);
+		wp_set_current_user( $this->admin );
+		do_action( 'rest_api_init' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core hook.
+	}
+
+	public function tear_down() {
+		$this->drop_table();
+		add_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		add_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		parent::tear_down();
+	}
+
+	private function drop_table(): void {
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::table() . '`' ); // phpcs:ignore WordPress.DB
+	}
+
+	private function call( string $method, string $route, array $params = array() ) {
+		$request = new WP_REST_Request( $method, self::NS . $route );
+		$request->set_header( 'content-type', 'application/json' );
+		$request->set_body( (string) wp_json_encode( $params ) );
+		$response = rest_do_request( $request );
+		return $response;
+	}
+
+	private function json( array $over = array() ): string {
+		return (string) wp_json_encode(
+			array_merge(
+				array(
+					'v'         => 1,
+					'url'       => 'https://example.com/',
+					'title'     => 'Home',
+					'docW'      => 1280,
+					'docH'      => 900,
+					'truncated' => false,
+					'errors'    => array(),
+					'failed'    => array(),
+					'els'       => array(),
+				),
+				$over
+			)
+		);
+	}
+
+	private function save( string $run, array $item, string $capture ) {
+		return $this->call(
+			'POST',
+			"/runs/{$run}/captures",
+			array(
+				'page'    => $item['page'],
+				'width'   => $item['width'],
+				'pass'    => 1,
+				'state'   => 'ok',
+				'capture' => $capture,
+			)
+		);
+	}
+
+	private function routes(): array {
+		$run = str_repeat( 'a', 32 );
+		return array(
+			array( 'GET', '/pages', array() ),
+			array( 'POST', '/pages', array( 'url' => '/x/' ) ),
+			array( 'DELETE', '/pages/1', array() ),
+			array( 'POST', '/runs', array( 'type' => 'before' ) ),
+			array(
+				'POST',
+				"/runs/{$run}/captures",
+				array(
+					'page'  => 1,
+					'width' => 'desktop',
+					'pass'  => 1,
+					'state' => 'timeout',
+				),
+			),
+			array( 'POST', "/runs/{$run}/finish", array() ),
+			array( 'POST', '/runs/cancel', array() ),
+		);
+	}
+
+	public function test_logged_out_and_subscriber_are_refused(): void {
+		foreach ( $this->routes() as $route ) {
+			wp_set_current_user( 0 );
+			$this->assertSame( 401, $this->call( ...$route )->get_status(), $route[1] );
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+			$this->assertSame( 403, $this->call( ...$route )->get_status(), $route[1] );
+		}
+	}
+
+	public function test_capability_filter(): void {
+		add_filter(
+			'perfvrt_capability',
+			static function () {
+				return 'read';
+			}
+		);
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 200, $this->call( 'GET', '/pages' )->get_status() );
+	}
+
+	public function test_pages(): void {
+		$res = $this->call( 'POST', '/pages', array( 'url' => '/team/' ) );
+		$this->assertSame( 201, $res->get_status() );
+		$this->assertSame( home_url( '/team/' ), $res->get_data()['url'] );
+		$res = $this->call( 'POST', '/pages', array( 'url' => 'https://other.test/' ) );
+		$this->assertSame( 400, $res->get_status() );
+		$this->assertSame( 'perfvrt_off_site', $res->get_data()['code'] );
+		$this->assertSame( 'That address is not on this site.', $res->get_data()['message'] );
+		$this->assertSame( 404, $this->call( 'DELETE', '/pages/99' )->get_status() );
+		$this->assertSame( 'perfvrt_no_page', $this->call( 'DELETE', '/pages/99' )->get_data()['code'] );
+		$res = $this->call( 'DELETE', '/pages/2' );
+		$this->assertSame(
+			array(
+				'deleted' => true,
+				'id'      => 2,
+			),
+			$res->get_data()
+		);
+		$this->assertCount( 2, $this->call( 'GET', '/pages' )->get_data() );
+	}
+
+	public function test_page_cap(): void {
+		for ( $i = 0; $i < 8; $i++ ) {
+			$this->assertSame( 201, $this->call( 'POST', '/pages', array( 'url' => "/p{$i}/" ) )->get_status() );
+		}
+		$res = $this->call( 'POST', '/pages', array( 'url' => '/last/' ) );
+		$this->assertSame( 409, $res->get_status() );
+		$this->assertSame( 'perfvrt_cap', $res->get_data()['code'] );
+	}
+
+	public function test_full_before_run_and_busy_rule(): void {
+		$res = $this->call( 'POST', '/runs', array( 'type' => 'bogus' ) );
+		$this->assertSame( 400, $res->get_status() );
+		$this->assertSame( 'rest_invalid_param', $res->get_data()['code'] );
+
+		$res = $this->call( 'POST', '/runs', array( 'type' => 'before' ) );
+		$this->assertSame( 201, $res->get_status() );
+		$run   = $res->get_data()['run']['id'];
+		$items = $res->get_data()['items'];
+
+		$busy = $this->call( 'POST', '/runs', array( 'type' => 'before' ) );
+		$this->assertSame( 409, $busy->get_status() );
+		$this->assertSame( 'perfvrt_busy', $busy->get_data()['code'] );
+		$this->assertStringContainsString( 'A run started by Ada at ', $busy->get_data()['message'] );
+		$this->assertSame( 'Ada', $busy->get_data()['data']['user'] );
+		$this->assertSame( 'perfvrt_busy', $this->call( 'POST', '/pages', array( 'url' => '/z/' ) )->get_data()['code'] );
+		$this->assertSame( 409, $this->call( 'DELETE', '/pages/1' )->get_status() );
+
+		$this->assertSame( 409, $this->call( 'POST', "/runs/{$run}/finish" )->get_status() );
+		$this->assertSame( 'perfvrt_incomplete', $this->call( 'POST', "/runs/{$run}/finish" )->get_data()['code'] );
+
+		$big = $this->save( $run, $items[0], $this->json( array( 'title' => str_repeat( 'x', 600000 ) ) ) );
+		$this->assertSame( 413, $big->get_status() );
+		$this->assertSame( 'perfvrt_too_large', $big->get_data()['code'] );
+		$bad = $this->save( $run, $items[0], str_replace( '"els":[]', '"els":{"a":1}', $this->json() ) );
+		$this->assertSame( 400, $bad->get_status() );
+		$this->assertSame( 'perfvrt_bad_capture', $bad->get_data()['code'] );
+
+		foreach ( $items as $item ) {
+			$ok = $this->save( $run, $item, $this->json() );
+			$this->assertSame( 200, $ok->get_status() );
+			$this->assertSame( array( 'saved' => true ), $ok->get_data() );
+		}
+		$done = $this->call( 'POST', "/runs/{$run}/finish" );
+		$this->assertSame( 200, $done->get_status() );
+		$this->assertSame( 2, $done->get_data()['pages'] );
+
+		global $wpdb;
+		$table = Lifecycle::table();
+		$this->assertSame( 0, (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}` WHERE kind = 'before_new'" ) ); // phpcs:ignore WordPress.DB
+		$this->assertSame( count( $items ), (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}` WHERE kind = 'before'" ) ); // phpcs:ignore WordPress.DB
+	}
+
+	public function test_cancel(): void {
+		$this->assertSame( array( 'cancelled' => false ), $this->call( 'POST', '/runs/cancel' )->get_data() );
+		$res   = $this->call( 'POST', '/runs', array( 'type' => 'before' ) );
+		$run   = $res->get_data()['run']['id'];
+		$items = $res->get_data()['items'];
+		$this->assertSame( array( 'cancelled' => true ), $this->call( 'POST', '/runs/cancel' )->get_data() );
+		$after = $this->save( $run, $items[0], $this->json() );
+		$this->assertSame( 404, $after->get_status() );
+		$this->assertSame( 'perfvrt_no_run', $after->get_data()['code'] );
+	}
+
+	public function test_save_query_budget(): void {
+		global $wpdb;
+		$res   = $this->call( 'POST', '/runs', array( 'type' => 'before' ) );
+		$run   = $res->get_data()['run']['id'];
+		$items = $res->get_data()['items'];
+		$json  = $this->json();
+		$this->save( $run, $items[0], $json );
+		$before = $wpdb->num_queries;
+		$this->save( $run, $items[1], $json );
+		$this->assertLessThanOrEqual( 8, $wpdb->num_queries - $before );
+	}
+}
