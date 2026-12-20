@@ -102,10 +102,7 @@ final class Cli {
 		}
 		$pages = Pages::all();
 		if ( array() === $pages ) {
-			return array(
-				'code'  => 0,
-				'lines' => array( 'No pages are watched.' ),
-			);
+			return $this->empty_list( $format, 'No pages are watched.' );
 		}
 		$firsts = $this->before_taken();
 		$rows   = array();
@@ -195,10 +192,7 @@ final class Cli {
 			);
 		}
 		if ( array() === $rows ) {
-			return array(
-				'code'  => 0,
-				'lines' => array( 'No check yet.' ),
-			);
+			return $this->empty_list( $format, 'No check yet.' );
 		}
 		return array(
 			'code'  => 0,
@@ -224,6 +218,28 @@ final class Cli {
 				$header['colour'] . ': ' . $header['text'],
 				__( 'Checks run from the dashboard, in a browser.', 'performant-visual-regression-testing' ),
 			),
+		);
+	}
+
+	/**
+	 * A list with nothing in it. A table gets the plain line; a machine format gets an
+	 * empty row set, so a script reads [] (JSON) or the header row (CSV), not text.
+	 *
+	 * @param string $format table, json or csv.
+	 * @param string $line   The plain line for a table.
+	 * @return array{code: int, lines: list<string>, rows?: list<array<string, mixed>>}
+	 */
+	private function empty_list( string $format, string $line ): array {
+		if ( 'table' === $format ) {
+			return array(
+				'code'  => 0,
+				'lines' => array( $line ),
+			);
+		}
+		return array(
+			'code'  => 0,
+			'lines' => array(),
+			'rows'  => array(),
 		);
 	}
 
@@ -342,7 +358,8 @@ final class Cli {
 		foreach ( $result['lines'] as $line ) {
 			\WP_CLI::line( $line );
 		}
-		if ( ! empty( $result['rows'] ) ) {
+		// Machine formats still reach the formatter when empty: JSON prints [], CSV the header row.
+		if ( isset( $result['rows'] ) ) {
 			// @phpstan-ignore-next-line argument.type
 			call_user_func( '\WP_CLI\Utils\format_items', $format, $result['rows'], $columns );
 		}

@@ -101,10 +101,38 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'No pages are watched.' ), ( new Cli() )->pages_list()['lines'] );
 	}
 
+	public function test_list_with_no_pages_in_machine_formats_is_an_empty_list(): void {
+		update_option(
+			Pages::OPTION,
+			array(
+				'next_id' => 5,
+				'pages'   => array(),
+			),
+			false
+		);
+		$cli = new Cli();
+		foreach ( array( 'json', 'csv' ) as $format ) {
+			$result = $cli->pages_list( $format );
+			$this->assertSame( 0, $result['code'] );
+			$this->assertSame( array(), $result['lines'] );
+			$this->assertSame( array(), $result['rows'] );
+		}
+	}
+
 	public function test_results_before_any_check(): void {
 		$result = ( new Cli() )->results_run();
 		$this->assertSame( 0, $result['code'] );
 		$this->assertSame( array( 'No check yet.' ), $result['lines'] );
+	}
+
+	public function test_results_before_any_check_in_machine_formats_is_an_empty_list(): void {
+		$cli = new Cli();
+		foreach ( array( 'json', 'csv' ) as $format ) {
+			$result = $cli->results_run( $format );
+			$this->assertSame( 0, $result['code'] );
+			$this->assertSame( array(), $result['lines'] );
+			$this->assertSame( array(), $result['rows'] );
+		}
 	}
 
 	public function test_results_rows(): void {
