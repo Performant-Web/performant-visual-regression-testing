@@ -86,14 +86,14 @@ class RestTest extends WP_UnitTestCase {
 		);
 	}
 
-	private function save( string $run, array $item, string $capture ) {
+	private function save( string $run, array $item, string $capture, int $pass = 1 ) {
 		return $this->call(
 			'POST',
 			"/runs/{$run}/captures",
 			array(
 				'page'    => $item['page'],
 				'width'   => $item['width'],
-				'pass'    => 1,
+				'pass'    => $pass,
 				'state'   => 'ok',
 				'capture' => $capture,
 			)
@@ -204,6 +204,7 @@ class RestTest extends WP_UnitTestCase {
 			$ok = $this->save( $run, $item, $this->json() );
 			$this->assertSame( 200, $ok->get_status() );
 			$this->assertSame( array( 'saved' => true ), $ok->get_data() );
+			$this->assertSame( 200, $this->save( $run, $item, $this->json(), 2 )->get_status() );
 		}
 		$done = $this->call( 'POST', "/runs/{$run}/finish" );
 		$this->assertSame( 200, $done->get_status() );
