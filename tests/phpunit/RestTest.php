@@ -238,4 +238,21 @@ class RestTest extends WP_UnitTestCase {
 		$this->save( $run, $items[1], $json );
 		$this->assertLessThanOrEqual( 8, $wpdb->num_queries - $before );
 	}
+
+	public function test_check_run_needs_a_before(): void {
+		$res = $this->call( 'POST', '/runs', array( 'type' => 'check' ) );
+		$this->assertSame( 409, $res->get_status() );
+		$this->assertSame( 'perfvrt_no_before', $res->get_data()['code'] );
+		$res = $this->call( 'POST', '/runs', array( 'type' => 'before' ) );
+		$run = $res->get_data()['run']['id'];
+		foreach ( $res->get_data()['items'] as $item ) {
+			$this->save( $run, $item, $this->json() );
+			$this->save( $run, $item, $this->json(), 2 );
+		}
+		$this->assertSame( 200, $this->call( 'POST', "/runs/{$run}/finish" )->get_status() );
+		$res = $this->call( 'POST', '/runs', array( 'type' => 'check' ) );
+		$this->assertSame( 201, $res->get_status() );
+		$this->assertArrayHasKey( 'items', $res->get_data() );
+		$this->assertSame( 1, $res->get_data()['items'][0]['passes'] );
+	}
 }

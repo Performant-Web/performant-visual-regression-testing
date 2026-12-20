@@ -75,7 +75,7 @@ final class Rest {
 				'args'                => array(
 					'type'  => array(
 						'type'     => 'string',
-						'enum'     => array( 'before' ),
+						'enum'     => array( 'before', 'check' ),
 						'required' => true,
 					),
 					'pages' => array(

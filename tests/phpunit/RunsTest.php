@@ -113,7 +113,7 @@ class RunsTest extends WP_UnitTestCase {
 	}
 
 	public function test_bad_type_and_pages(): void {
-		$this->assertSame( 'perfvrt_bad_type', Runs::start( 'check', null, 1 )->get_error_code() );
+		$this->assertSame( 'perfvrt_bad_type', Runs::start( 'bogus', null, 1 )->get_error_code() );
 		$this->assertSame( 'perfvrt_bad_pages', Runs::start( 'before', array( 99 ), 1 )->get_error_code() );
 		delete_option( 'perfvrt_pages' );
 		$this->assertSame( 'perfvrt_no_pages', Runs::start( 'before', null, 1 )->get_error_code() );
@@ -281,5 +281,146 @@ class RunsTest extends WP_UnitTestCase {
 		$this->assertCount( 0, CaptureStore::rows( array( 'kind' => 'before_new' ) ) );
 		$this->assertCount( 4, CaptureStore::rows( array( 'kind' => 'before' ) ) );
 		$this->assertStringNotContainsString( 'perfvrt', wp_json_encode( _get_cron_array() ) );
+	}
+
+	/**
+	 * Take a Before of both pages with one capture (and its second pass), and finish it.
+	 *
+	 * @param string $first  Fixture of pass 1.
+	 * @param string $second Fixture of pass 2.
+	 */
+	private function take_before( string $first = 'lab-stable', string $second = 'lab-stable' ): void {
+		$r = Runs::start( 'before', null, $this->user );
+		foreach ( $r['items'] as $item ) {
+			$this->assertTrue( Runs::save( $r['run']['id'], $item['page'], $item['width'], 1, 'ok', null, $this->fixture( $first ) ) );
+			$this->assertTrue( Runs::save( $r['run']['id'], $item['page'], $item['width'], 2, 'ok', null, $this->fixture( $second ) ) );
+		}
+		$this->assertIsArray( Runs::finish( $r['run']['id'] ) );
+	}
+
+	/**
+	 * Run a check where every capture is one fixture; return the run.
+	 *
+	 * @param string $fixture The fixture.
+	 */
+	private function check_with( string $fixture ): array {
+		$r = Runs::start( 'check', null, $this->user );
+		$this->assertIsArray( $r );
+		foreach ( $r['items'] as $item ) {
+			$this->assertTrue( Runs::save( $r['run']['id'], $item['page'], $item['width'], 1, 'ok', null, $this->fixture( $fixture ) ) );
+		}
+		return $r;
+	}
+
+	public function test_check_needs_a_before_and_every_page(): void {
+		$e = Runs::start( 'check', null, 1 );
+		$this->assertSame( 'perfvrt_no_before', $e->get_error_code() );
+		$this->assertSame( 409, $e->get_error_data()['status'] );
+		$this->assertSame( 'Take the Before first.', $e->get_error_message() );
+		$this->take_before();
+		$e = Runs::start( 'check', array( 1 ), 1 );
+		$this->assertSame( 'perfvrt_bad_pages', $e->get_error_code() );
+		$this->assertSame( 400, $e->get_error_data()['status'] );
+	}
+
+	public function test_check_items(): void {
+		$this->take_before();
+		$r = Runs::start( 'check', null, 1 );
+		$this->assertSame( array( 1, 1, 2, 2 ), array_column( $r['items'], 'page' ) );
+		$this->assertSame( array( 1, 1, 1, 1 ), array_column( $r['items'], 'passes' ) );
+		$this->assertSame( 'perfvrt_bad_capture', Runs::save( $r['run']['id'], 1, 'desktop', 2, 'ok', null, $this->fixture( 'lab-stable' ) )->get_error_code() );
+	}
+
+	public function test_check_same_and_changed(): void {
+		$this->take_before();
+		$this->check_with( 'lab-stable' );
+		$row = CaptureStore::get( 1, 'desktop', 'check_new' );
+		$this->assertSame( 'same', $row['result'] );
+		$this->assertSame( 0, (int) $row['diff_count'] );
+		Runs::cancel();
+
+		$this->check_with( 'lab-break-gone' );
+		$row = CaptureStore::get( 1, 'desktop', 'check_new' );
+		$this->assertSame( 'changed', $row['result'] );
+		$diff = json_decode( $row['diff'], true );
+		$this->assertCount( 1, $diff );
+		$this->assertSame( 'removed', $diff[0]['kind'] );
+		$this->assertSame( 'a.cta "Buy now"', $diff[0]['name'] );
+		$this->assertSame( 1, (int) $row['diff_count'] );
+	}
+
+	public function test_check_leaves_out_skip_and_ignores(): void {
+		$this->take_before();
+		$this->check_with( 'lab-break-gone' );
+		$key = json_decode( CaptureStore::get( 1, 'desktop', 'check_new' )['diff'], true )[0]['key'];
+		Runs::cancel();
+
+		global $wpdb;
+		$wpdb->update( Lifecycle::table(), array( 'skip' => wp_json_encode( array( $key ) ) ), array( 'kind' => 'before' ) ); // phpcs:ignore WordPress.DB
+		$this->check_with( 'lab-break-gone' );
+		$this->assertSame( 'same', CaptureStore::get( 1, 'desktop', 'check_new' )['result'] );
+		Runs::cancel();
+
+		$wpdb->update( Lifecycle::table(), array( 'skip' => null ), array( 'kind' => 'before' ) ); // phpcs:ignore WordPress.DB
+		$data                        = get_option( 'perfvrt_pages' );
+		$data['pages'][0]['ignores'] = array( $key );
+		update_option( 'perfvrt_pages', $data, false );
+		$this->check_with( 'lab-break-gone' );
+		$this->assertSame( 'same', CaptureStore::get( 1, 'desktop', 'check_new' )['result'] );
+		$this->assertSame( 'changed', CaptureStore::get( 2, 'desktop', 'check_new' )['result'] );
+	}
+
+	public function test_check_no_before_and_http_error(): void {
+		$this->take_before();
+		Pages::add( home_url( '/new/' ) );
+		$r = Runs::start( 'check', null, 1 );
+		foreach ( $r['items'] as $item ) {
+			if ( 1 === $item['page'] ) {
+				Runs::save( $r['run']['id'], 1, $item['width'], 1, 'http_error', 500, null );
+			} else {
+				Runs::save( $r['run']['id'], $item['page'], $item['width'], 1, 'ok', null, $this->fixture( 'lab-stable' ) );
+			}
+		}
+		$this->assertSame( 'http_error', CaptureStore::get( 1, 'desktop', 'check_new' )['result'] );
+		$this->assertSame( 0, (int) CaptureStore::get( 1, 'desktop', 'check_new' )['diff_count'] );
+		$this->assertSame( 'no_before', CaptureStore::get( 3, 'desktop', 'check_new' )['result'] );
+		$this->assertSame( 'same', CaptureStore::get( 2, 'desktop', 'check_new' )['result'] );
+	}
+
+	public function test_check_finish_commits_check_rows_and_fires_hook(): void {
+		$this->take_before();
+		$before = CaptureStore::get( 1, 'desktop', 'before' );
+		$r      = $this->check_with( 'lab-break-gone' );
+		$seen   = null;
+		add_action(
+			'perfvrt_check_finished',
+			static function ( $counts ) use ( &$seen ) {
+				$seen = $counts;
+			}
+		);
+		$counts = Runs::finish( $r['run']['id'] );
+		$this->assertSame( 2, $counts['changed'] );
+		$this->assertSame( 0, $counts['same'] );
+		$this->assertSame( $counts, $seen );
+		$this->assertCount( 4, CaptureStore::rows( array( 'kind' => 'check' ) ) );
+		$this->assertCount( 0, CaptureStore::rows( array( 'kind' => 'check_new' ) ) );
+		$this->assertSame( $before, CaptureStore::get( 1, 'desktop', 'before' ) );
+		$this->assertFalse( get_option( 'perfvrt_run' ) );
+		$this->assertArrayHasKey( 'last_check', get_option( 'perfvrt_state' ) );
+	}
+
+	public function test_check_finish_incomplete_and_query_budgets(): void {
+		global $wpdb;
+		$this->take_before();
+		$r = Runs::start( 'check', null, 1 );
+		$this->assertSame( 'perfvrt_incomplete', Runs::finish( $r['run']['id'] )->get_error_code() );
+		foreach ( $r['items'] as $item ) {
+			$queries = $wpdb->num_queries;
+			Runs::save( $r['run']['id'], $item['page'], $item['width'], 1, 'ok', null, $this->fixture( 'lab-break-gone' ) );
+			$this->assertLessThanOrEqual( 8, $wpdb->num_queries - $queries );
+		}
+		$queries = $wpdb->num_queries;
+		Runs::finish( $r['run']['id'] );
+		$this->assertLessThanOrEqual( 12 + 4 * 2, $wpdb->num_queries - $queries );
 	}
 }

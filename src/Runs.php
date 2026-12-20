@@ -36,14 +36,17 @@ final class Runs {
 	/**
 	 * Start a run.
 	 *
-	 * @param string     $type     `before` in milestone 1.
+	 * @param string     $type     `before` or `check`.
 	 * @param int[]|null $page_ids Pages to capture, or null for every watched page.
 	 * @param int        $user_id  The administrator starting it.
 	 * @return array{run: array<string, mixed>, items: array<int, array<string, mixed>>}|WP_Error
 	 */
 	public static function start( string $type, ?array $page_ids, int $user_id ) {
-		if ( 'before' !== $type ) {
+		if ( ! in_array( $type, array( 'before', 'check' ), true ) ) {
 			return new WP_Error( 'perfvrt_bad_type', 'The run type is not supported.', array( 'status' => 400 ) );
+		}
+		if ( 'check' === $type && null !== $page_ids ) {
+			return new WP_Error( 'perfvrt_bad_pages', 'A check covers every watched page.', array( 'status' => 400 ) );
 		}
 		$busy = self::active();
 		if ( null !== $busy ) {
@@ -63,11 +66,15 @@ final class Runs {
 			return $pages;
 		}
 
+		if ( 'check' === $type && ! self::has_before() ) {
+			return new WP_Error( 'perfvrt_no_before', 'Take the Before first.', array( 'status' => 409 ) );
+		}
+
 		self::discard_expired();
 		CaptureStore::discard_staged();
 
 		$id    = bin2hex( random_bytes( 16 ) );
-		$items = self::items( $pages, $id );
+		$items = self::items( $pages, $id, 'check' === $type ? 1 : 2 );
 		$now   = time();
 		$run   = array(
 			'id'      => $id,
@@ -114,10 +121,12 @@ final class Runs {
 		if ( 2 === $pass ) {
 			return self::save_pass_two( $run, $page, $width, $state, $status, $capture );
 		}
-		$row = array(
+		$check   = 'check' === $run['type'];
+		$decoded = null;
+		$row     = array(
 			'page_id'     => $page,
 			'width'       => $width,
-			'kind'        => 'before_new',
+			'kind'        => $check ? 'check_new' : 'before_new',
 			'run_id'      => $run_id,
 			'state'       => $state,
 			'http_status' => in_array( $state, array( 'http_error', 'rejected' ), true ) ? $status : null,
@@ -127,8 +136,12 @@ final class Runs {
 			if ( is_wp_error( $checked ) ) {
 				return $checked;
 			}
+			$decoded      = $checked;
 			$row['data']  = $capture;
 			$row['parts'] = count( $checked['els'] );
+		}
+		if ( $check ) {
+			$row = array_merge( $row, self::compared( $page, $width, $state, $decoded ) );
 		}
 		$stored = CaptureStore::put_staged( $row );
 		if ( is_wp_error( $stored ) ) {
@@ -206,7 +219,7 @@ final class Runs {
 	 * Finish the run: the staged rows become the Before.
 	 *
 	 * @param string $run_id The run id.
-	 * @return array{pages: int, loaded: int, not_loaded: int, seconds: int}|WP_Error
+	 * @return array<string, int>|WP_Error A Before's summary (pages, loaded, not_loaded, seconds), or a check's pages per result.
 	 */
 	public static function finish( string $run_id ) {
 		$run = self::match( $run_id );
@@ -227,8 +240,11 @@ final class Runs {
 
 		$page_ids = array_values( array_unique( array_column( $run['items'], 'page' ) ) );
 		$widths   = array_values( array_unique( array_column( $run['items'], 'width' ) ) );
-		$summary  = self::summary( $run, $page_ids );
-		$done     = CaptureStore::commit( $run_id, 'before_new', $page_ids, $widths );
+		if ( 'check' === $run['type'] ) {
+			return self::finish_check( $run, $page_ids, $widths );
+		}
+		$summary = self::summary( $run, $page_ids );
+		$done    = CaptureStore::commit( $run_id, 'before_new', $page_ids, $widths );
 		if ( is_wp_error( $done ) ) {
 			return $done;
 		}
@@ -242,6 +258,96 @@ final class Runs {
 	}
 
 	/**
+	 * Finish a check run: the staged rows replace the `check` rows of the run's widths (F5).
+	 *
+	 * @param array<string, mixed> $run      The run.
+	 * @param int[]                $page_ids Its pages.
+	 * @param string[]             $widths   Its widths.
+	 * @return array<string, int>|WP_Error Watched pages per result.
+	 */
+	private static function finish_check( array $run, array $page_ids, array $widths ) {
+		$by_page = array();
+		foreach ( CaptureStore::rows(
+			array(
+				'run_id' => $run['id'],
+				'kind'   => 'check_new',
+			)
+		) as $row ) {
+			$by_page[ (int) $row['page_id'] ][] = (string) $row['result'];
+		}
+		$done = CaptureStore::commit( $run['id'], 'check_new', $page_ids, $widths );
+		if ( is_wp_error( $done ) ) {
+			return $done;
+		}
+		Versions::prune( CaptureStore::run_ids() );
+		delete_option( self::OPTION );
+		$state               = get_option( 'perfvrt_state', array() );
+		$state               = is_array( $state ) ? $state : array();
+		$state['last_check'] = time();
+		update_option( 'perfvrt_state', $state, false );
+
+		$counts = array_fill_keys( Status::RESULTS, 0 );
+		foreach ( $by_page as $results ) {
+			++$counts[ Status::page_result( $results ) ];
+		}
+		do_action( 'perfvrt_check_finished', $counts );
+		return $counts;
+	}
+
+	/**
+	 * The stored comparison of a new capture with its Before (F5): result, differences and their true total.
+	 *
+	 * @param int                       $page    Page id.
+	 * @param string                    $width   Width.
+	 * @param string                    $state   The new capture's state.
+	 * @param array<string, mixed>|null $decoded The new capture, when `ok`.
+	 * @return array<string, mixed>
+	 */
+	private static function compared( int $page, string $width, string $state, ?array $decoded ): array {
+		$before = CaptureStore::get( $page, $width, 'before' );
+		$diff   = array(
+			'diff'  => array(),
+			'count' => 0,
+		);
+		if ( null !== $decoded && null !== $before && 'ok' === $before['state'] ) {
+			$old  = json_decode( (string) $before['data'], true );
+			$out  = array_merge( self::keys( json_decode( (string) $before['skip'], true ) ), self::keys( ( Pages::get( $page )['ignores'] ?? array() ) ) );
+			$diff = Comparer::compare( is_array( $old ) ? $old : array(), $decoded, array_values( array_unique( $out ) ), Comparer::tolerance() );
+		}
+		return array(
+			'result'     => Comparer::result( $before, $state, $diff['diff'] ),
+			'diff'       => wp_json_encode( $diff['diff'] ),
+			'diff_count' => $diff['count'],
+		);
+	}
+
+	/**
+	 * The part keys of a list that is either `[ key, … ]` or `[ key => … ]`.
+	 *
+	 * @param mixed $items The list.
+	 * @return string[]
+	 */
+	private static function keys( $items ): array {
+		$keys = array();
+		foreach ( is_array( $items ) ? $items : array() as $key => $value ) {
+			$keys[] = (string) ( is_int( $key ) ? $value : $key );
+		}
+		return $keys;
+	}
+
+	/**
+	 * Whether a `before` row with state `ok` exists at a width in use.
+	 */
+	private static function has_before(): bool {
+		foreach ( CaptureStore::rows( array( 'kind' => 'before' ) ) as $row ) {
+			if ( 'ok' === $row['state'] && isset( self::widths()[ $row['width'] ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * What a run still lacks, as "<page>:<width>:<pass>"; pass 2 is only due where pass 1 was `ok`.
 	 *
 	 * @param array<string, mixed> $run The run.
@@ -252,7 +358,7 @@ final class Runs {
 		foreach ( CaptureStore::rows(
 			array(
 				'run_id' => $run['id'],
-				'kind'   => 'before_new',
+				'kind'   => 'check' === $run['type'] ? 'check_new' : 'before_new',
 			)
 		) as $row ) {
 			$states[ "{$row['page_id']}:{$row['width']}" ] = $row['state'];
@@ -361,9 +467,10 @@ final class Runs {
 	 *
 	 * @param array<int, array<string, mixed>> $pages  The pages.
 	 * @param string                           $run_id The run id.
+	 * @param int                              $passes 2 for a Before, 1 for a check.
 	 * @return array<int, array<string, mixed>>
 	 */
-	private static function items( array $pages, string $run_id ): array {
+	private static function items( array $pages, string $run_id, int $passes ): array {
 		$widths = self::widths();
 		$items  = array();
 		foreach ( $pages as $page ) {
@@ -373,7 +480,7 @@ final class Runs {
 					'width'  => $width,
 					'px'     => $px,
 					'url'    => add_query_arg( 'perfvrt_capture', $run_id, (string) $page['url'] ),
-					'passes' => 2,
+					'passes' => $passes,
 				);
 			}
 		}
