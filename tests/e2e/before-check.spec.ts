@@ -131,16 +131,24 @@ test.describe( 'Before run', () => {
 		const before = beforeHash();
 
 		let shaky = 0;
+		let release: () => void = () => undefined;
+		const held = new Promise< void >( ( resolve ) => {
+			release = resolve;
+		} );
 		await page.route( /lab-shaky.*perfvrt_capture/, async ( route ) => {
 			if ( route.request().resourceType() === 'document' && ++shaky === 4 ) {
-				await new Promise( ( resolve ) => setTimeout( resolve, 5000 ) );
+				await held;
 			}
 			await route.continue().catch( () => undefined );
 		} );
-		await page.getByRole( 'button', { name: 'Take the Before' } ).click();
-		await expect( page.getByText( '4 of 4:' ) ).toBeVisible( { timeout: 60_000 } );
-		await page.getByRole( 'button', { name: 'Cancel', exact: true } ).click();
-		await expect( page.getByText( 'Cancelled. Nothing was changed.' ) ).toBeVisible();
+		try {
+			await page.getByRole( 'button', { name: 'Take the Before' } ).click();
+			await expect( page.getByText( '4 of 4:' ) ).toBeVisible( { timeout: 60_000 } );
+			await page.getByRole( 'button', { name: 'Cancel', exact: true } ).click();
+			await expect( page.getByText( 'Cancelled. Nothing was changed.' ) ).toBeVisible();
+		} finally {
+			release();
+		}
 		await page.unroute( /lab-shaky.*perfvrt_capture/ );
 		expect( beforeHash() ).toBe( before );
 		expect( countKind( 'before_new' ) ).toBe( 0 );
