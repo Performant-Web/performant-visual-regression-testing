@@ -1,6 +1,7 @@
 /**
  * Runs first on a capture request (SPEC §8 F2). Printed inline by CaptureMode after
  * `window.perfvrtCapture` is set; keep it small: the inline script and style together may not pass 2,048 bytes.
+ * @param {*} w
  */
 ( function ( w ) {
 	'use strict';
@@ -16,7 +17,12 @@
 		( e ) => {
 			const t = e.target;
 			if ( t && t !== w && t.tagName ) {
-				const url = 'SCRIPT' === t.tagName ? t.src : 'LINK' === t.tagName ? t.href : '';
+				let url = '';
+				if ( 'SCRIPT' === t.tagName ) {
+					url = t.src;
+				} else if ( 'LINK' === t.tagName ) {
+					url = t.href;
+				}
 				if ( url ) {
 					add( failed, 50, url );
 				}
