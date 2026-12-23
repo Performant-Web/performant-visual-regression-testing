@@ -2,13 +2,13 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 
 // Org pain suite, menus (QUALITY §3, SPEC §9): the admin menu with the plugin active differs
-// from the menu without it by exactly the entries SPEC §9 declares, none until the plugin has its
-// screen: the PR that adds it puts its entry in OURS. Entries are compared by link, so update counts and other badges in their labels don't matter.
+// from the menu without it by exactly the entries SPEC §9 declares, one submenu under Tools
+// (#36). A PR that adds another entry puts it in OURS. Entries are compared by link, so update counts and other badges in their labels don't matter.
 const PLUGIN = 'performant-visual-regression-testing/performant-visual-regression-testing';
 
 type Entry = { key: string; label: string };
 
-const OURS: Entry[] = [];
+const OURS: Entry[] = [ { key: 'tools.php → tools.php?page=performant-visual-regression-testing', label: 'Visual Regression Testing' } ];
 
 async function menuSnapshot( page: Page ): Promise< Entry[] > {
 	await page.goto( '/wp-admin/index.php' );
