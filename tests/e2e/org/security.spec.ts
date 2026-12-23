@@ -3,12 +3,27 @@ import { securityProbe } from '../utils/debug-log';
 import { setPluginStatus } from '../utils/main-flow';
 
 // Org pain suite, security (QUALITY §3, SPEC §13): every entry point of ours refuses anonymous users,
-// subscribers and requests without a valid nonce, and nothing changes. An empty plugin has none. The
+// subscribers and requests without a valid nonce, and nothing changes. The
 // PR that adds one (a REST route, an admin-ajax or admin-post action) lists it here and adds its
 // refusals: anonymous, a subscriber with their own valid nonce, and the administrator with a missing
 // or wrong one. tests/e2e/fixtures/security-probe.php lists our hooks and routes, and gives a user's
 // own nonce for an action (`nonce_for`).
-const REST: string[] = [];
+// Routes since #35 (pages, runs), #55 (runs), #61 to #66 (results, ignores, accept) and #67 (settings).
+// Refusals of each are in tests/phpunit/RestTest.php.
+const REST: string[] = [
+	'/performant-vrt/v1',
+	'/performant-vrt/v1/results',
+	'/performant-vrt/v1/results/(?P<page>\\d+)/(?P<width>[a-z]+)',
+	'/performant-vrt/v1/results/accept',
+	'/performant-vrt/v1/pages',
+	'/performant-vrt/v1/pages/(?P<id>\\d+)',
+	'/performant-vrt/v1/pages/(?P<id>\\d+)/ignores',
+	'/performant-vrt/v1/settings',
+	'/performant-vrt/v1/runs',
+	'/performant-vrt/v1/runs/cancel',
+	'/performant-vrt/v1/runs/(?P<run>[0-9a-f]{32})/captures',
+	'/performant-vrt/v1/runs/(?P<run>[0-9a-f]{32})/finish',
+];
 const AJAX: string[] = [];
 const ADMIN_POST: string[] = [];
 
