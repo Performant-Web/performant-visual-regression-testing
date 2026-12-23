@@ -12,6 +12,28 @@
 		window.alert( ( error && error.message ) || config.failed );
 	}
 
+	function copyDiagnostics( button ) {
+		const box = document.getElementById( 'perfvrt-diagnostics' );
+		const status = document.getElementById( 'perfvrt-copy-status' );
+		function fallback() {
+			box.focus();
+			box.select();
+			status.textContent = button.getAttribute( 'data-select' );
+		}
+		if (
+			window.navigator.clipboard &&
+			window.navigator.clipboard.writeText
+		) {
+			window.navigator.clipboard
+				.writeText( box.value )
+				.then( function () {
+					status.textContent = button.getAttribute( 'data-copied' );
+				}, fallback );
+		} else {
+			fallback();
+		}
+	}
+
 	function add() {
 		const field = document.getElementById( 'perfvrt-url' );
 		const message = document.getElementById( 'perfvrt-url-error' );
@@ -157,6 +179,13 @@
 			accept( button );
 		} else if ( button.hasAttribute( 'data-perfvrt-cancel' ) ) {
 			cancel();
+		} else if ( button.hasAttribute( 'data-perfvrt-copy' ) ) {
+			copyDiagnostics( button );
 		}
+	} );
+
+	// Without JavaScript the button stays hidden and the textarea still works.
+	document.querySelectorAll( '[data-perfvrt-copy]' ).forEach( function ( b ) {
+		b.hidden = false;
 	} );
 } )( window.wp.apiFetch, window.perfvrtScreen );

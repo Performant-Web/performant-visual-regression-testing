@@ -124,7 +124,8 @@ final class Screen {
 
 		echo '<div class="wrap perfvrt-screen"><h1>' . esc_html__( 'Visual Regression Testing', 'performant-visual-regression-testing' ) . '</h1>';
 		echo '<p>' . esc_html__( 'This is a layout check. It compares where each part of a page sits, its size, colours and fonts, and what failed to load. It does not compare the content of images, video, maps or drawings.', 'performant-visual-regression-testing' ) . '</p>';
-		self::header();
+		$rows = CaptureStore::rows(); // One read for the header and the diagnostics block.
+		self::header( $rows );
 		echo '<noscript><p>' . esc_html__( 'Checks and the buttons on this screen need JavaScript. You can still read the last results.', 'performant-visual-regression-testing' ) . '</p></noscript>';
 		self::actions( $run );
 		if ( isset( $_GET['view'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification -- Reads which result to show.
@@ -135,7 +136,21 @@ final class Screen {
 		$tab = ResultsTab::nav();
 		'results' === $tab ? ResultsTab::render() : self::pages_tab( $run );
 		self::foot( $run );
+		self::diagnostics( $rows );
 		echo '</div>';
+	}
+
+	/**
+	 * Copy diagnostics (F7, CORE C8): a read-only block to paste into a support request. Changes nothing, sends nothing.
+	 *
+	 * @param array<int, array<string, mixed>> $rows The capture rows.
+	 */
+	private static function diagnostics( array $rows ): void {
+		echo '<details class="perfvrt-diagnostics"><summary>' . esc_html__( 'Diagnostics for support', 'performant-visual-regression-testing' ) . '</summary>';
+		echo '<p><label for="perfvrt-diagnostics">' . esc_html__( 'Copy this block into your support request.', 'performant-visual-regression-testing' ) . '</label></p>';
+		echo '<p><textarea id="perfvrt-diagnostics" class="large-text code" rows="12" readonly>' . esc_textarea( Status::diagnostics_text( $rows ) ) . '</textarea></p>';
+		echo '<p><button type="button" class="button" hidden data-perfvrt-copy data-copied="' . esc_attr__( 'Copied.', 'performant-visual-regression-testing' ) . '" data-select="' . esc_attr__( 'Select the text and copy it.', 'performant-visual-regression-testing' ) . '">' . esc_html__( 'Copy diagnostics', 'performant-visual-regression-testing' ) . '</button> ';
+		echo '<span id="perfvrt-copy-status" role="status" aria-live="polite"></span></p></details>';
 	}
 
 	/**
@@ -171,9 +186,11 @@ final class Screen {
 
 	/**
 	 * The status header (F7): one coloured line, WordPress's own notice classes.
+	 *
+	 * @param array<int, array<string, mixed>> $rows The capture rows.
 	 */
-	private static function header(): void {
-		$header  = Status::header();
+	private static function header( array $rows ): void {
+		$header  = Status::header( $rows );
 		$classes = array(
 			'red'   => 'notice-error',
 			'amber' => 'notice-warning',

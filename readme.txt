@@ -46,6 +46,10 @@ No account, no key, no outside service. The plugin's own code makes no request t
 
 == Frequently Asked Questions ==
 
+= How do I get help? =
+
+Open Tools → Visual Regression Testing, open Diagnostics for support, press Copy diagnostics and paste the block into your support request. It holds no page addresses and no text from your pages.
+
 = Framing blocked =
 
 This site tells browsers not to show its pages in a frame, so they can't be checked here. A security plugin or the server sets that header; the values SAMEORIGIN and frame-ancestors 'self' allow the check.
@@ -103,3 +107,4 @@ During a check, your own browser loads your site's own pages, as a logged-out vi
 
 = 0.1.0 =
 * First release.
+* Copy diagnostics at the foot of the screen, for support requests.

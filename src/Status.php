@@ -75,13 +75,16 @@ final class Status {
 	/**
 	 * The support block's lines (SPEC F7, CORE C8): ordered label → value. No page address, no capture text, no user.
 	 *
+	 * @param array<int, array<string, mixed>>|null $rows The capture rows, when the caller has them already.
 	 * @return array<string, string>
 	 */
-	public static function diagnostics(): array {
+	public static function diagnostics( ?array $rows = null ): array {
 		global $wpdb;
-		$quiet = $wpdb->suppress_errors( true ); // A missing table is reported on the Table line.
-		$rows  = CaptureStore::rows();
-		$wpdb->suppress_errors( $quiet );
+		if ( null === $rows ) {
+			$quiet = $wpdb->suppress_errors( true ); // A missing table is reported on the Table line.
+			$rows  = CaptureStore::rows();
+			$wpdb->suppress_errors( $quiet );
+		}
 		$use    = Results::widths();
 		$before = array_column( array_filter( $rows, static fn( $r ) => 'before' === $r['kind'] && 'ok' === $r['state'] ), 'taken' );
 		$checks = array_filter( $rows, static fn( $r ) => 'check' === $r['kind'] && in_array( $r['width'], $use, true ) );
@@ -121,11 +124,13 @@ final class Status {
 
 	/**
 	 * The diagnostics as pasteable text.
+	 *
+	 * @param array<int, array<string, mixed>>|null $rows The capture rows, when the caller has them already.
 	 */
-	public static function diagnostics_text(): string {
+	public static function diagnostics_text( ?array $rows = null ): string {
 		$version = defined( 'PERFVRT_VERSION' ) ? (string) PERFVRT_VERSION : '';
 		$lines   = array( trim( 'Performant Visual Regression Testing ' . $version ) );
-		foreach ( self::diagnostics() as $label => $value ) {
+		foreach ( self::diagnostics( $rows ) as $label => $value ) {
 			$lines[] = $label . ': ' . $value;
 		}
 		return implode( "\n", $lines );
