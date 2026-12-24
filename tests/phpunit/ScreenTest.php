@@ -336,6 +336,51 @@ class ScreenTest extends WP_UnitTestCase {
 		unset( $_GET['tab'] );
 	}
 
+	/**
+	 * The view of one changed result, with 10 watched pages, makes 12 queries of ours or fewer (SPEC §10).
+	 */
+	public function test_result_view_query_budget(): void {
+		Lifecycle::ensure_site();
+		for ( $i = 0; $i < 9; $i++ ) {
+			Pages::add( home_url( "/p{$i}/" ) );
+		}
+		for ( $i = 1; $i <= 10; $i++ ) {
+			$this->row( $i, 'desktop', 'ok' );
+			$this->check_row( $i, 'desktop', 1 === $i ? 'changed' : 'same' );
+		}
+		global $wpdb;
+		$diff = array(
+			array(
+				'kind' => 'text',
+				'name' => 'p1',
+			),
+		);
+		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			Lifecycle::table(),
+			array(
+				'diff'       => wp_json_encode( $diff ),
+				'diff_count' => 1,
+				'data'       => $this->capture(),
+			),
+			array(
+				'kind'    => 'check',
+				'page_id' => 1,
+				'width'   => 'desktop',
+			)
+		);
+
+		$queries = array();
+		$record  = static function ( $sql ) use ( &$queries ) {
+			$queries[] = $sql;
+			return $sql;
+		};
+		add_filter( 'query', $record );
+		$this->view( '1-desktop' );
+		remove_filter( 'query', $record );
+		$ours = array_filter( $queries, static fn( $q ) => false !== strpos( $q, 'perfvrt' ) );
+		$this->assertLessThanOrEqual( 12, count( $ours ), implode( "\n", $ours ) );
+	}
+
 	public function test_results_tab_says_when_the_page_was_edited_after_the_before(): void {
 		Lifecycle::ensure_site();
 		$edited = self::factory()->post->create();
