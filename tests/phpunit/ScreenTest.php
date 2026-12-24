@@ -337,7 +337,8 @@ class ScreenTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The view of one changed result, with 10 watched pages, makes 12 queries of ours or fewer (SPEC §10).
+	 * The view of one changed result, with 10 watched pages, makes 12 queries of ours or fewer.
+	 * SPEC §10, Our screen (14/16); #62 set 12 for the view. The render assertions stop an empty or error screen passing.
 	 */
 	public function test_result_view_query_budget(): void {
 		Lifecycle::ensure_site();
@@ -355,7 +356,8 @@ class ScreenTest extends WP_UnitTestCase {
 				'name' => 'p1',
 			),
 		);
-		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+
+		$updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			Lifecycle::table(),
 			array(
 				'diff'       => wp_json_encode( $diff ),
@@ -368,6 +370,8 @@ class ScreenTest extends WP_UnitTestCase {
 				'width'   => 'desktop',
 			)
 		);
+		// Without this row the view is an empty or error screen and the budget would pass vacuously.
+		$this->assertSame( 1, $updated );
 
 		$queries = array();
 		$record  = static function ( $sql ) use ( &$queries ) {
@@ -375,8 +379,11 @@ class ScreenTest extends WP_UnitTestCase {
 			return $sql;
 		};
 		add_filter( 'query', $record );
-		$this->view( '1-desktop' );
+		$html = $this->view( '1-desktop' );
 		remove_filter( 'query', $record );
+		$this->assertStringContainsString( 'Review the differences.', $html );
+		$this->assertStringContainsString( '<li>', $html );
+		$this->assertStringContainsString( 'p1', $html );
 		$ours = array_filter( $queries, static fn( $q ) => false !== strpos( $q, 'perfvrt' ) );
 		$this->assertLessThanOrEqual( 12, count( $ours ), implode( "\n", $ours ) );
 	}
