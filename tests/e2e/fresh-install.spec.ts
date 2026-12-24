@@ -1,5 +1,5 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import { clearDebugLog, outboundLogger, outboundRequests, runDueCron, testsCli, wpCli } from './utils/debug-log';
+import { clearDebugLog, outboundLogger, outboundRequests, runDueCron, wpCli } from './utils/debug-log';
 import { lab, setLabPluginVersion } from './utils/lab';
 import { OUR_SCREEN, PLUGIN, setPluginStatus } from './utils/main-flow';
 
@@ -46,23 +46,34 @@ test.describe( 'Fresh install: nothing is captured or scheduled', () => {
 		await admin.visitAdminPage( 'index.php' );
 		runDueCron();
 
-		expect(
-			Number( testsCli( 'wp eval \'global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM " . $wpdb->prefix . "perfvrt_captures" );\'' ).trim() ),
-			'no capture is written'
-		).toBe( 0 );
+		// Self-checks: each "nothing happened" assertion first proves its detector works (QUALITY §8.1).
+		const captureTable = wpCli( 'eval \'global $wpdb; echo $wpdb->get_var( $wpdb->prepare( "SHOW TABLES LIKE %s", $wpdb->prefix . "perfvrt_captures" ) );\'' ).trim();
+		expect( captureTable, 'the captures table exists, so the count below means something' ).toMatch( /perfvrt_captures$/ );
+		const count = wpCli( 'eval \'global $wpdb; echo $wpdb->get_var( "SELECT COUNT(*) FROM " . $wpdb->prefix . "perfvrt_captures" );\'' ).trim();
+		expect( count, 'the capture count is a number, not empty' ).toMatch( /^\d+$/ );
+		expect( Number( count ), 'no capture is written' ).toBe( 0 );
 		expect(
 			wpCli( 'eval \'echo get_option( "perfvrt_run", "absent" ) === "absent" ? "absent" : "present";\'' ).trim(),
 			'no active run is recorded'
 		).toBe( 'absent' );
 
 		const output = wpCli( 'cron event list --format=json' ).trim();
-		const events: { hook: string }[] = output.startsWith( '[' ) ? JSON.parse( output ) : [];
+		expect( output, 'the cron listing is a JSON array, so the check below means something' ).toMatch( /^\[/ );
+		const events: { hook: string }[] = JSON.parse( output );
 		expect(
 			events.map( ( event ) => event.hook ).filter( ( hook ) => hook.startsWith( 'perfvrt' ) ),
 			'no scheduled event of ours (SPEC §10)'
 		).toEqual( [] );
 
-		const ours = outboundRequests().filter( ( request ) => ! request.loopback && request.callers.some( ( file ) => file.startsWith( OURS ) ) );
+		// Read the real requests first: the self-check below drains the log too.
+		const seen = outboundRequests();
+		wpCli( 'eval \'wp_remote_get( "https://example.invalid/", array( "timeout" => 5 ) );\'' );
+		expect(
+			outboundRequests().some( ( request ) => request.url.includes( 'example.invalid' ) ),
+			'the logger records a non-loopback request (self-check)'
+		).toBe( true );
+
+		const ours = seen.filter( ( request ) => ! request.loopback && request.callers.some( ( file ) => file.startsWith( OURS ) ) );
 		expect( ours, 'outbound requests from our files (SPEC §6.1)' ).toEqual( [] );
 
 		await page.goto( OUR_SCREEN );
