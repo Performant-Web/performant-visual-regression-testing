@@ -27,6 +27,10 @@ const screenshots = process.argv.some( ( arg ) => arg.includes( '@screenshots' )
 // The sandbox stays on either way.
 const channel = process.env.PERFCRON_BROWSER_CHANNEL ?? 'chrome';
 
+// The nightly (bin/check --full) sets PERFVRT_ALL_BROWSERS=1 to run the product's specs in
+// Firefox and WebKit too (SPEC §11). A pull request runs Chromium only.
+const allBrowsers = process.env.PERFVRT_ALL_BROWSERS === '1';
+
 export default defineConfig( {
 	testDir: './tests/e2e',
 	outputDir: path.join( process.env.WP_ARTIFACTS_PATH, 'test-results' ),
@@ -59,5 +63,12 @@ export default defineConfig( {
 			name: 'chrome',
 			use: { ...devices[ 'Desktop Chrome' ], channel: channel || undefined, launchOptions: { chromiumSandbox: true } },
 		},
+		// The org pain suite is browser-independent and stays in chrome.
+		...( allBrowsers
+			? [
+					{ name: 'firefox', testIgnore: 'org/**', use: { ...devices[ 'Desktop Firefox' ] } },
+					{ name: 'webkit', testIgnore: 'org/**', use: { ...devices[ 'Desktop Safari' ] } },
+			  ]
+			: [] ),
 	],
 } );
