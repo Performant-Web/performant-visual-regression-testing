@@ -215,3 +215,30 @@ add_filter(
 		return is_array( $set ) ? array_merge( (array) $timeouts, $set ) : $timeouts;
 	}
 );
+
+// The lab's refusal: while the option `vrtlab_reject` is "<path> <width>" (like "/lab-stable/ desktop"), the save of that
+// item's capture answers 400 `perfvrt_bad_capture`. A save with no capture (a state only) is left alone.
+add_filter(
+	'rest_pre_dispatch',
+	static function ( $result, $server, $request ) {
+		$reject = (string) get_option( 'vrtlab_reject', '' );
+		if ( '' === $reject || 'POST' !== $request->get_method() || ! preg_match( '#^/performant-vrt/v1/runs/[^/]+/captures$#', $request->get_route() ) ) {
+			return $result;
+		}
+		if ( null === $request->get_param( 'capture' ) || '' === (string) $request->get_param( 'capture' ) ) {
+			return $result;
+		}
+		if ( ! class_exists( '\Performant\VisualRegression\Pages' ) ) {
+			return $result;
+		}
+		foreach ( \Performant\VisualRegression\Pages::all() as $page ) {
+			$item = wp_parse_url( $page['url'], PHP_URL_PATH ) . ' ' . $request->get_param( 'width' );
+			if ( (int) $page['id'] === (int) $request->get_param( 'page' ) && $item === $reject ) {
+				return new WP_Error( 'perfvrt_bad_capture', 'The lab refuses this capture.', array( 'status' => 400 ) );
+			}
+		}
+		return $result;
+	},
+	10,
+	3
+);
