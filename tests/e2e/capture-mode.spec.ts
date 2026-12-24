@@ -25,6 +25,35 @@ async function lists( page: Page ): Promise< Lists > {
 	} ) );
 }
 
+// The test's own count of what capture-head.js sees, uncapped and in arrival order. Added after capture-head.js
+// on the same target and phase, so for each event capture-head.js has already run when this listener counts it.
+// Once this count reaches the number the test raised, every event has been handled: no sleep is needed.
+async function watch( page: Page ): Promise< void > {
+	await page.evaluate( () => {
+		const seen: Lists = { errors: [], failed: [] };
+		( window as any ).perfvrtSeen = seen; // eslint-disable-line @typescript-eslint/no-explicit-any
+		window.addEventListener(
+			'error',
+			( e ) => {
+				const t = e.target as Element | Window | null;
+				if ( t && t !== window && 'tagName' in t ) {
+					const url = 'SCRIPT' === t.tagName ? ( t as HTMLScriptElement ).src : ( t as HTMLLinkElement ).href;
+					if ( url ) {
+						seen.failed.push( url );
+					}
+				} else {
+					seen.errors.push( e.message );
+				}
+			},
+			true
+		);
+	} );
+}
+
+async function watched( page: Page ): Promise< Lists > {
+	return page.evaluate( () => ( window as any ).perfvrtSeen as Lists ); // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+
 test.describe( 'capture-head.js', () => {
 	test.beforeEach( () => {
 		wpCli( `eval 'update_option( "perfvrt_run", array( "id" => "${ RUN_ID }", "last" => time(), "started" => time() ), false );'` );
@@ -35,6 +64,7 @@ test.describe( 'capture-head.js', () => {
 
 	test( 'keeps 20 of 25 thrown errors', async ( { page } ) => {
 		await open( page );
+		await watch( page );
 		await page.evaluate( () => {
 			for ( let i = 0; i < 25; i++ ) {
 				setTimeout( () => {
@@ -42,9 +72,11 @@ test.describe( 'capture-head.js', () => {
 				}, 0 );
 			}
 		} );
-		await expect.poll( async () => ( await lists( page ) ).errors.length ).toBe( 20 );
-		await page.waitForTimeout( 200 );
-		expect( ( await lists( page ) ).errors ).toHaveLength( 20 );
+		// The barrier: all 25 have reached capture-head.js before the cap is checked.
+		await expect.poll( async () => ( await watched( page ) ).errors.length ).toBe( 25 );
+		const { errors } = await lists( page );
+		expect( errors ).toHaveLength( 20 );
+		expect( errors ).toEqual( ( await watched( page ) ).errors.slice( 0, 20 ) );
 	} );
 
 	test( 'cuts a 400-character message to 300', async ( { page } ) => {
@@ -69,6 +101,7 @@ test.describe( 'capture-head.js', () => {
 
 	test( 'lists a missing stylesheet and a missing script, and keeps 50 of 60 failed files', async ( { page } ) => {
 		await open( page );
+		await watch( page );
 		await page.evaluate( () => {
 			const link = document.createElement( 'link' );
 			link.rel = 'stylesheet';
@@ -89,8 +122,10 @@ test.describe( 'capture-head.js', () => {
 				document.head.appendChild( script );
 			}
 		} );
-		await expect.poll( async () => ( await lists( page ) ).failed.length ).toBe( 50 );
-		await page.waitForTimeout( 300 );
-		expect( ( await lists( page ) ).failed ).toHaveLength( 50 );
+		// The barrier: 2 + 60 requests have failed and each has reached capture-head.js.
+		await expect.poll( async () => ( await watched( page ) ).failed.length ).toBe( 62 );
+		const { failed } = await lists( page );
+		expect( failed ).toHaveLength( 50 );
+		expect( failed ).toEqual( ( await watched( page ) ).failed.slice( 0, 50 ) );
 	} );
 } );
