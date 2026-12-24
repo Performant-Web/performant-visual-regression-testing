@@ -33,6 +33,11 @@ test.describe( 'Org pain suite: no email', () => {
 	} );
 
 	test( 'activation, the main flow, a Before, a Check and cron send no email', async ( { browser, page, admin, editor, requestUtils } ) => {
+		// Positive control (QUALITY §8.1): one mail sent from the test itself must reach the logger, so the
+		// checks below can't pass on a broken logger. The log is emptied by the next mailCalls() call.
+		wpCli( `eval 'wp_mail( "a@example.com", "probe", "probe" );'` );
+		expect( mailCalls().map( ( call ) => call.subject ), 'the probe mail is logged' ).toContain( 'probe' );
+
 		await setPluginStatus( requestUtils, 'inactive' );
 		mailCalls();
 
