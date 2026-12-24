@@ -314,11 +314,29 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( home_url(), $text );
 	}
 
+	public function test_diagnostics_list_the_active_plugins(): void {
+		$dir = WP_PLUGIN_DIR . '/perfvrt-test-lab';
+		if ( ! is_dir( $dir ) ) {
+			mkdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
+		}
+		$this->lab_dir = $dir;
+		file_put_contents( $dir . '/lab.php', "<?php\n/*\nPlugin Name: Lab Plugin\nVersion: 1.0.0\n*/\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		$this->lab_filter = static fn() => array( 'perfvrt-test-lab/lab.php' );
+		add_filter( 'option_active_plugins', $this->lab_filter );
+		$this->fresh();
+		$this->assertStringContainsString( 'Lab Plugin 1.0.0', Status::diagnostics_text() );
+	}
+
 	public function test_diagnostics_with_the_table_missing(): void {
 		$this->fresh();
 		global $wpdb;
 		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::table() . '`' ); // phpcs:ignore WordPress.DB
-		$this->assertStringContainsString( 'Table: missing', Status::diagnostics_text() );
+		ob_start();
+		$text = Status::diagnostics_text();
+		$out  = ob_get_clean();
+		$this->assertStringContainsString( 'Table: missing', $text );
+		// A missing table must not print an error; the DB error goes to the log, not the output.
+		$this->assertSame( '', $out );
 	}
 
 	public function test_site_health_section(): void {
