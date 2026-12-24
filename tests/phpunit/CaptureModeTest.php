@@ -31,6 +31,7 @@ class CaptureModeTest extends WP_UnitTestCase {
 
 	public function tear_down() {
 		unset( $_GET['perfvrt_capture'] );
+		CaptureMode::reset();
 		delete_option( 'perfvrt_run' );
 		parent::tear_down();
 	}
@@ -82,9 +83,26 @@ class CaptureModeTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 2048, strlen( $head ) );
 	}
 
+	/**
+	 * PHPUnit has already written output, so nocache_headers() returns at headers_sent() and cannot be observed
+	 * through its filter here: the test asserts what it would send, and that `send_headers` runs it (an
+	 * administrator's request is logged in, so without ours WordPress would send those headers anyway).
+	 */
 	public function test_nocache_headers_are_sent() {
+		remove_all_actions( 'send_headers' );
+		$this->assertFalse( has_action( 'send_headers', 'nocache_headers' ) );
 		$this->request( $this->run_id() );
-		$this->assertNotFalse( has_action( 'send_headers', 'nocache_headers' ) );
+		$this->assertSame( 10, has_action( 'send_headers', 'nocache_headers' ) );
+		$headers = wp_get_nocache_headers();
+		$this->assertArrayHasKey( 'Cache-Control', $headers );
+		$this->assertStringContainsString( 'no-cache', $headers['Cache-Control'] );
+	}
+
+	public function test_nocache_headers_are_not_requested_without_a_matching_run() {
+		remove_all_actions( 'send_headers' );
+		$this->run_id();
+		$this->request( 'wrong' );
+		$this->assertFalse( has_action( 'send_headers', 'nocache_headers' ) );
 	}
 
 	/**

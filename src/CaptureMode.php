@@ -46,6 +46,15 @@ final class CaptureMode {
 	}
 
 	/**
+	 * Forget the run id of this request. For tests: the id is static and would outlive the test that set it.
+	 *
+	 * @internal
+	 */
+	public static function reset(): void {
+		self::$run_id = '';
+	}
+
+	/**
 	 * Print the marker script and the animation-freezing style.
 	 */
 	public static function print_head(): void {
