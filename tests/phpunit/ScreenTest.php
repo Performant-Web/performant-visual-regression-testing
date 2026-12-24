@@ -12,6 +12,7 @@ use Performant\VisualRegression\Admin\Screen;
 use Performant\VisualRegression\Lifecycle;
 use Performant\VisualRegression\Pages;
 use Performant\VisualRegression\Runs;
+use Performant\VisualRegression\Status;
 use WP_UnitTestCase;
 
 /**
@@ -111,7 +112,7 @@ class ScreenTest extends WP_UnitTestCase {
 		$html = $this->html();
 		$this->assertStringContainsString( 'Phone: Too slow', $html );
 		$this->assertStringContainsString( 'The page did not finish loading in 30 seconds.', $html );
-		$this->assertStringNotContainsString( 'Before taken', (string) substr( $html, (int) strpos( $html, '<table' ) ) );
+		$this->assertStringNotContainsString( 'Before taken', (string) substr( $html, (int) strpos( $html, '<table' ), (int) strpos( $html, '<details' ) - (int) strpos( $html, '<table' ) ) );
 	}
 
 	public function test_skipped_notes(): void {
@@ -191,7 +192,8 @@ class ScreenTest extends WP_UnitTestCase {
 		global $wpdb;
 		$before = $wpdb->num_queries;
 		$html   = $this->html();
-		$this->assertLessThanOrEqual( 12, $wpdb->num_queries - $before );
+		// 14 on a single site, 16 on multisite: the Copy diagnostics block reads the table stats, the log and the theme (SPEC §10, #73).
+		$this->assertLessThanOrEqual( is_multisite() ? 16 : 14, $wpdb->num_queries - $before );
 		$this->assertNotSame( '', $html );
 	}
 
@@ -460,10 +462,23 @@ class ScreenTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_screens_inputs_are_the_four(): void {
+		// Fillable inputs only: the diagnostics textarea is readonly with no name, and its button is not an input (SPEC §12 P2).
 		Pages::add( home_url( '/about/' ) );
 		$this->assertSame( 4, preg_match_all( '/<input /', $this->html() ) );
 		$this->assertSame( 1, preg_match_all( '/type="url"/', $this->html() ) );
 		$this->assertSame( 3, preg_match_all( '/type="checkbox"/', $this->html() ) );
+	}
+
+	public function test_both_tabs_print_the_diagnostics_block(): void {
+		foreach ( array( 'pages', 'results' ) as $tab ) {
+			$_GET['tab'] = $tab;
+			$html        = $this->html();
+			$this->assertStringContainsString( '<summary>Diagnostics for support</summary>', $html );
+			$this->assertStringContainsString( 'readonly>' . esc_textarea( Status::diagnostics_text() ) . '</textarea>', $html );
+			$this->assertMatchesRegularExpression( '/<button type="button" class="button" hidden data-perfvrt-copy[^>]*>Copy diagnostics<\/button>/', $html );
+			$this->assertStringContainsString( 'aria-live="polite"', $html );
+		}
+		unset( $_GET['tab'] );
 	}
 
 	private function foot( string $html ): string {
