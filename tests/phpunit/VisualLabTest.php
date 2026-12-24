@@ -42,6 +42,7 @@ class VisualLabTest extends WP_UnitTestCase {
 
 	public function tear_down(): void {
 		delete_option( 'vrtlab_break' );
+		delete_option( 'vrtlab_gone' );
 		parent::tear_down();
 	}
 
@@ -69,6 +70,26 @@ class VisualLabTest extends WP_UnitTestCase {
 		$moved = $this->page( '/lab-moved/' );
 		$this->assertSame( 301, $moved['status'] );
 		$this->assertStringEndsWith( '/lab-stable/', $moved['headers']['Location'] );
+	}
+
+	public function test_gone_page_answers_404_once_the_option_is_set(): void {
+		$this->assertSame( 200, $this->page( '/lab-gone/' )['status'] );
+		$this->assertSame( $this->page( '/lab-stable/' )['body'], $this->page( '/lab-gone/' )['body'] );
+		update_option( 'vrtlab_gone', 1 );
+		$this->assertSame( 404, $this->page( '/lab-gone/' )['status'] );
+	}
+
+	public function test_tologin_redirects_to_the_login_screen(): void {
+		$page = $this->page( '/lab-tologin/' );
+		$this->assertSame( 302, $page['status'] );
+		$this->assertSame( wp_login_url(), $page['headers']['Location'] );
+	}
+
+	public function test_same_page_is_stable_with_sameorigin(): void {
+		$page = $this->page( '/lab-same/' );
+		$this->assertSame( 200, $page['status'] );
+		$this->assertSame( 'SAMEORIGIN', $page['headers']['X-Frame-Options'] );
+		$this->assertSame( $this->page( '/lab-stable/' )['body'], $page['body'] );
 	}
 
 	public function test_slow_page_waits_five_seconds(): void {

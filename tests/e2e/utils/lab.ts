@@ -17,6 +17,7 @@ export function lab( action: 'on' | 'off' ): void {
 	wpCli( 'option delete vrtlab_break' );
 	wpCli( 'option delete vrtlab_posts' );
 	wpCli( 'option delete vrtlab_reject' );
+	wpCli( 'option delete vrtlab_gone' );
 	wpCli( 'option delete vrtlab_timeouts' );
 }
 

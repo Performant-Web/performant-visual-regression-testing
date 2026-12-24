@@ -43,6 +43,17 @@ function perfvrt_lab_route( string $path ): ?array {
 			return array( 200, array(), perfvrt_lab_document( '', '' ), 0 );
 		case 'lab-cached':
 			return array( 200, array(), perfvrt_lab_document( perfvrt_lab_main(), '', false ), 0 );
+		case 'lab-gone':
+			// Answers like the stable page until the option `vrtlab_gone` is set, then 404.
+			if ( get_option( 'vrtlab_gone' ) ) {
+				$status = 404;
+			}
+			break;
+		case 'lab-tologin':
+			return array( 302, array( 'Location' => wp_login_url() ), '', 0 );
+		case 'lab-same':
+			$extra = array( 'X-Frame-Options' => 'SAMEORIGIN' );
+			break;
 		case 'lab-500':
 			$status = 500;
 			break;
