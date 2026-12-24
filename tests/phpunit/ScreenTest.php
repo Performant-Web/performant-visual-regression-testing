@@ -489,10 +489,11 @@ class ScreenTest extends WP_UnitTestCase {
 
 	public function test_status_header_shows_on_both_tabs(): void {
 		Lifecycle::ensure_site();
-		// The header sits outside the tab switch, so the same line must print on Pages and on Results.
+		// The header sits outside the tab switch, so the same line must print on Pages and on Results. Match the
+		// header's own markup: ResultsTab prints the same sentence in its empty state, which would hide a missing header.
 		foreach ( array( 'pages', 'results' ) as $tab ) {
 			$_GET['tab'] = $tab;
-			$this->assertStringContainsString( 'No Before yet. Take one while the site looks right, then check after your next update.', $this->html(), "tab={$tab}" );
+			$this->assertStringContainsString( 'data-perfvrt-status="grey">No Before yet. Take one while the site looks right, then check after your next update.</p>', $this->html(), "tab={$tab}" );
 		}
 		unset( $_GET['tab'] );
 	}
