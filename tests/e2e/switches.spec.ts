@@ -40,6 +40,15 @@ async function checkNow( page: Page ): Promise< void > {
 
 const labBreak = ( rows: Row[] ) => rows.filter( ( r ) => r.path === '/lab-break/' );
 
+/**
+ * A "no change" result proves nothing unless the switch was on: the lab page must carry the switch's markup
+ * before the check runs, so a `same` can't come from a switch that never took effect.
+ */
+async function expectLabMarkup( page: Page, value: string, marker: string ): Promise< void > {
+	const response = await page.request.get( new URL( '/lab-break/', page.url() ).href );
+	expect( await response.text(), `${ value } is on` ).toContain( marker );
+}
+
 test.describe( 'Lab switches through a real check', () => {
 	test.beforeEach( () => {
 		lab( 'on' );
@@ -86,6 +95,8 @@ test.describe( 'Lab switches through a real check', () => {
 		await expectKinds( 'error', 'changed', [ 'script_error' ] );
 		await expectKinds( 'image', 'changed', [ 'image_broken' ] );
 		await expectKinds( 'text', 'text_only', [ 'text' ] );
+		setBreak( 'nudge' );
+		await expectLabMarkup( page, 'nudge', 'left:2px' );
 		await expectKinds( 'nudge', 'same', [] );
 		await expectKinds( 'nudge3', 'changed', [ 'moved' ] );
 
@@ -103,6 +114,7 @@ test.describe( 'Lab switches through a real check', () => {
 
 		setBreak( 'none' );
 		wpCli( 'option update vrtlab_reject "/lab-stable/ desktop"' );
+		expect( wpCli( 'option get vrtlab_reject' ).trim(), 'refusal is set' ).toBe( '/lab-stable/ desktop' );
 		await checkNow( page );
 		const refused = checkRows();
 		expect( refused ).toHaveLength( 6 );
