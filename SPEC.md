@@ -479,14 +479,14 @@ The lab also has: a clock the tests can move (run expiry); a lab plugin whose ve
 
 | Pain # / flow # | Test (type, file) | Passes when |
 | --- | --- | --- |
-| P1, F4, F5 | Playwright `before-check.spec`; PHPUnit `ComparerTest` | every F4 and F5 criterion; each switch value gives exactly the stated differences |
+| P1, F4, F5 | Playwright `before-check.spec`, `switches.spec`; PHPUnit `ComparerTest` | every F4 and F5 criterion; each switch value gives exactly the stated differences |
 | P2, Must never 1 | Playwright `privacy.spec` with the request log; the org pain suite's outbound check | in every suite, the site's PHP makes no HTTP request and our scripts request only the site's origin; with `/lab-away/` watched, no request for `elsewhere.invalid` is attempted; the only inputs on our screen are "Page address", the two width boxes and "Keep data when the plugin is deleted" |
 | P3 | PHPUnit `StabilityTest`, `ComparerTest`; Playwright `before-check.spec` | `/lab-shaky/` is `same` on five checks in a row; `nudge` is `same` and `nudge3` is `changed`; captures wait for the lab font |
 | P4 | Playwright `collector.spec` | the hidden section of `/lab-reveal/` is recorded with its box and `op` 0, and two captures of the page have the same keys and boxes |
 | P5 | Playwright `capture-mode.spec` | `/lab-cached/` is `not_marked`; a capture request has no-cache headers |
 | P6, F6 | Playwright `review.spec`; PHPUnit `ResultsTest` | Accept makes no frame load and the new Before equals the reviewed capture byte for byte |
 | P7 | Playwright `collector.spec` | both widths are captured, and the lab's columns stack at the phone width only |
-| P8 | PHPUnit `PagesTest`; Playwright `before-check.spec` | 10 pages can be watched; ten checks in a row all run |
+| P8 | PHPUnit `PagesTest`; Playwright `switches.spec` | 10 pages can be watched; ten checks in a row all run |
 | Must never 2 | Playwright `capture-mode.spec`; PHPUnit `CaptureModeTest`, `PagesTest` | every F2 criterion; admin, login and REST addresses are refused |
 | Must never 3 | Playwright `capture-mode.spec` | `/lab-buster/`: no top navigation, no dialog, no form POST; the request log shows only GET requests from our scripts to watched pages |
 | Must never 4 | PHPUnit `NoSideEffectsTest`; a source check in CI | no call to WordPress's upgrader, plugin activation or deactivation functions exists in `src/`; plugin and theme state is identical before and after every suite |
