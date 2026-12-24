@@ -442,6 +442,16 @@ class ScreenTest extends WP_UnitTestCase {
 	}
 	// phpcs:enable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
 
+	public function test_status_header_shows_on_both_tabs(): void {
+		Lifecycle::ensure_site();
+		// The header sits outside the tab switch, so the same line must print on Pages and on Results.
+		foreach ( array( 'pages', 'results' ) as $tab ) {
+			$_GET['tab'] = $tab;
+			$this->assertStringContainsString( 'No Before yet. Take one while the site looks right, then check after your next update.', $this->html(), "tab={$tab}" );
+		}
+		unset( $_GET['tab'] );
+	}
+
 	public function test_foot_on_both_tabs_with_the_three_labels(): void {
 		foreach ( array( '', 'results' ) as $tab ) {
 			$_GET['tab'] = $tab;
