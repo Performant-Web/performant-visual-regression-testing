@@ -7,6 +7,7 @@
 
 namespace Performant\VisualRegression\Tests;
 
+use Performant\VisualRegression\CaptureStore;
 use Performant\VisualRegression\Core\Events;
 use Performant\VisualRegression\Lifecycle;
 use Performant\VisualRegression\Pages;
@@ -82,7 +83,22 @@ class StatusTest extends WP_UnitTestCase {
 		$this->snapshots();
 	}
 
+	/**
+	 * The lab plugin folder, set by test_line_5. Removed in tear_down so a failed assertion cannot leak it.
+	 *
+	 * @var string|null
+	 */
+	private $lab_dir = null;
+
+	/**
+	 * The active-plugins filter test_line_5 adds; removed with the folder.
+	 *
+	 * @var callable|null
+	 */
+	private $lab_filter = null;
+
 	public function tear_down() {
+		$this->remove_lab_plugin();
 		global $wpdb;
 		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::table() . '`' ); // phpcs:ignore WordPress.DB
 		add_filter( 'query', array( $this, '_create_temporary_tables' ) );
@@ -90,23 +106,43 @@ class StatusTest extends WP_UnitTestCase {
 		parent::tear_down();
 	}
 
+	/**
+	 * Write one row the way a finished run does: stage it, then commit its slot. Going through CaptureStore means
+	 * a schema change breaks these tests too. The taken time is set by CaptureStore, so tests read it back.
+	 *
+	 * @param int                  $page  The page.
+	 * @param string               $width The width.
+	 * @param string               $kind  `before` or `check`.
+	 * @param array<string, mixed> $extra Columns to override (result, state, ...).
+	 */
 	private function row( int $page, string $width, string $kind, array $extra = array() ): void {
-		global $wpdb;
-		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			Lifecycle::table(),
-			array_merge(
-				array(
-					'page_id' => $page,
-					'width'   => $width,
-					'kind'    => $kind,
-					'run_id'  => 'check' === $kind ? self::CHECK : self::BEFORE,
-					'taken'   => 'check' === $kind ? '2026-03-06 10:00:00' : '2026-03-05 10:00:00',
-					'state'   => 'ok',
-					'result'  => 'check' === $kind ? 'same' : null,
-				),
-				$extra
-			)
+		$is_check = 'check' === $kind;
+		$run      = $is_check ? self::CHECK : self::BEFORE;
+		$staged   = $is_check ? 'check_new' : 'before_new';
+		$row      = array_merge(
+			array(
+				'page_id' => $page,
+				'width'   => $width,
+				'kind'    => $staged,
+				'run_id'  => $run,
+				'state'   => 'ok',
+				'result'  => $is_check ? 'same' : null,
+			),
+			$extra
 		);
+		$this->assertTrue( CaptureStore::put_staged( $row ) );
+		$this->assertTrue( CaptureStore::commit( $run, $staged, array( $page ), array( $width ) ) );
+	}
+
+	/**
+	 * The taken time of page 1's desktop row, as stored (UTC, MySQL format).
+	 *
+	 * @param string $kind `before` or `check`.
+	 */
+	private function taken( string $kind ): string {
+		$row = CaptureStore::get( 1, 'desktop', $kind );
+		$this->assertIsArray( $row, $kind );
+		return (string) $row['taken'];
 	}
 
 	private function snapshots(): void {
@@ -144,7 +180,7 @@ class StatusTest extends WP_UnitTestCase {
 		$this->fresh();
 		$this->row( 1, 'desktop', 'before' );
 		$this->row( 1, 'desktop', 'check', array( 'result' => 'http_error' ) );
-		$this->assert_header( 'red', '1 of 1 pages did not load when checked on ' . $this->date( '2026-03-06 10:00:00' ) . '.' );
+		$this->assert_header( 'red', '1 of 1 pages did not load when checked on ' . $this->date( $this->taken( 'check' ) ) . '.' );
 	}
 
 	public function test_line_3_changed_and_the_higher_line_wins(): void {
@@ -168,13 +204,13 @@ class StatusTest extends WP_UnitTestCase {
 		$this->fresh();
 		$this->row( 1, 'desktop', 'before' );
 		$this->row( 1, 'desktop', 'check', array( 'result' => 'text_only' ) );
-		$this->assert_header( 'green', 'All 1 pages look the same as the Before (checked ' . $this->date( '2026-03-06 10:00:00' ) . ').' );
+		$this->assert_header( 'green', 'All 1 pages look the same as the Before (checked ' . $this->date( $this->taken( 'check' ) ) . ').' );
 	}
 
 	public function test_line_7_before_and_no_check(): void {
 		$this->fresh();
 		$this->row( 1, 'desktop', 'before' );
-		$this->assert_header( 'grey', 'Before taken ' . $this->date( '2026-03-05 10:00:00' ) . '. Run your updates, then press Check now.' );
+		$this->assert_header( 'grey', 'Before taken ' . $this->date( $this->taken( 'before' ) ) . '. Run your updates, then press Check now.' );
 	}
 
 	public function test_line_8_no_before(): void {
@@ -182,17 +218,39 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assert_header( 'grey', 'No Before yet. Take one while the site looks right, then check after your next update.' );
 	}
 
+	/**
+	 * Removes the lab plugin's file, folder and active-plugins filter. Runs from tear_down(), so it happens
+	 * whether or not an assertion failed.
+	 */
+	private function remove_lab_plugin(): void {
+		if ( null !== $this->lab_filter ) {
+			remove_filter( 'option_active_plugins', $this->lab_filter );
+			$this->lab_filter = null;
+		}
+		if ( null === $this->lab_dir ) {
+			return;
+		}
+		if ( is_file( $this->lab_dir . '/lab.php' ) ) {
+			unlink( $this->lab_dir . '/lab.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+		}
+		if ( is_dir( $this->lab_dir ) ) {
+			rmdir( $this->lab_dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+		}
+		$this->lab_dir = null;
+	}
+
 	public function test_line_5_updates_since_the_last_capture(): void {
 		$dir = WP_PLUGIN_DIR . '/perfvrt-test-lab';
 		if ( ! is_dir( $dir ) ) {
 			mkdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
 		}
+		$this->lab_dir = $dir;
 
-		$write  = static function ( string $version ) use ( $dir ): void {
+		$write            = static function ( string $version ) use ( $dir ): void {
 			file_put_contents( $dir . '/lab.php', "<?php\n/*\nPlugin Name: Lab Plugin\nVersion: {$version}\n*/\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 		};
-		$active = static fn() => array( 'perfvrt-test-lab/lab.php' );
-		add_filter( 'option_active_plugins', $active );
+		$this->lab_filter = static fn() => array( 'perfvrt-test-lab/lab.php' );
+		add_filter( 'option_active_plugins', $this->lab_filter );
 		$write( '1.0.0' );
 		$this->fresh();
 		$this->row( 1, 'desktop', 'before' );
@@ -200,9 +258,6 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertSame( 'green', Status::header()['colour'] );
 		$write( '1.1.0' );
 		$this->assert_header( 'amber', '1 update since your last capture. Check now to see if anything changed.' );
-		remove_filter( 'option_active_plugins', $active );
-		unlink( $dir . '/lab.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-		rmdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
 	}
 
 	public function test_a_switched_off_width_does_not_count(): void {
@@ -246,8 +301,8 @@ class StatusTest extends WP_UnitTestCase {
 			)
 		);
 		$text = Status::diagnostics_text();
-		$this->assertStringContainsString( 'Before taken: 2026-03-05 10:00', $text );
-		$this->assertStringContainsString( 'Last check: 2026-03-06 10:00: changed 1', $text );
+		$this->assertStringContainsString( 'Before taken: ' . substr( $this->taken( 'before' ), 0, 16 ), $text );
+		$this->assertStringContainsString( 'Last check: ' . substr( $this->taken( 'check' ), 0, 16 ) . ': changed 1', $text );
 		$this->assertMatchesRegularExpression( '/check: changed 1, same 2\n.* before: 3 pages, 3 loaded, 0 not loaded, 42 s/', $text );
 	}
 
