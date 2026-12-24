@@ -31,12 +31,13 @@ function themes(): { block?: string; classic?: string } {
 	return found;
 }
 
-/** Create a published page and return its path; an Elementor page carries Elementor's own data. */
-function createPage( title: string, builder: boolean ): string {
+/** Create a published page; an Elementor page carries Elementor's own data. Returns its path and ID. */
+function createPage( title: string, builder: boolean ): { path: string; id: string } {
 	const data = JSON.stringify( [ { id: 'a1b2c3d', elType: 'section', settings: [], elements: [ { id: 'e4f5a6b', elType: 'column', settings: { _column_size: 100 }, elements: [ { id: 'c7d8e9f', elType: 'widget', widgetType: 'heading', settings: { title: 'Real page heading' }, elements: [] } ] } ], isInner: false } ] );
 	const meta = builder ? `update_post_meta( $id, "_elementor_edit_mode", "builder" ); update_post_meta( $id, "_elementor_template_type", "wp-page" ); update_post_meta( $id, "_elementor_data", wp_slash( '${ data }' ) );` : '';
-	const out = wpCli( `eval '$id = wp_insert_post( array( "post_type" => "page", "post_status" => "publish", "post_title" => "${ title }", "post_content" => "Real page text. A second paragraph of real text." ) ); ${ meta } echo "PATH " . wp_parse_url( get_permalink( $id ), PHP_URL_PATH );'` );
-	return out.split( '\n' ).find( ( l ) => l.startsWith( 'PATH ' ) )!.slice( 5 ).trim();
+	const out = wpCli( `eval '$id = wp_insert_post( array( "post_type" => "page", "post_status" => "publish", "post_title" => "${ title }", "post_content" => "Real page text. A second paragraph of real text." ) ); ${ meta } echo "PATH " . wp_parse_url( get_permalink( $id ), PHP_URL_PATH ) . "\\n"; echo "ID " . $id;'` );
+	const field = ( prefix: string ): string => out.split( '\n' ).find( ( l ) => l.startsWith( prefix ) )!.slice( prefix.length ).trim();
+	return { path: field( 'PATH ' ), id: field( 'ID ' ) };
 }
 
 function watch( path: string ): void {
@@ -49,9 +50,17 @@ function rows( kind: string ): string[] {
 		.split( '\n' ).filter( ( l ) => l.startsWith( 'ROW ' ) ).map( ( l ) => l.slice( 4 ).trim() );
 }
 
-/** True when a stored capture of any kind has a part whose key starts with div#wpadminbar (§15 question 3). */
+/**
+ * True when a stored capture has a part whose key starts with div#wpadminbar (§15 question 3).
+ * Reads each row's JSON and tests the part keys (`k`) by prefix; a bare substring match would also hit page text.
+ */
 function storedAdminBar(): boolean {
-	return wpCli( `eval 'global $wpdb; $n = 0; foreach ( $wpdb->get_results( "SELECT * FROM " . ${ NS }\\Lifecycle::table() ) as $r ) { foreach ( (array) $r as $v ) { if ( is_string( $v ) && false !== strpos( $v, "div#wpadminbar" ) ) { $n++; } } } echo "ADMINBAR " . $n;'` ).includes( 'ADMINBAR 0' ) === false;
+	const out = wpCli( `eval 'global $wpdb; $n = 0; foreach ( $wpdb->get_results( "SELECT data FROM " . ${ NS }\\Lifecycle::table() ) as $r ) { $c = json_decode( (string) $r->data, true ); foreach ( is_array( $c["els"] ?? null ) ? $c["els"] : array() as $p ) { if ( 0 === strpos( (string) ( $p["k"] ?? "" ), "div#wpadminbar" ) ) { $n++; } } } echo "BAR:" . $n;'` );
+	const match = /BAR:(\d+)/.exec( out );
+	if ( ! match ) {
+		throw new Error( `no count from WP-CLI: ${ out }` );
+	}
+	return Number( match[ 1 ] ) > 0;
 }
 
 function lastCheckId(): number {
@@ -60,7 +69,9 @@ function lastCheckId(): number {
 
 test.describe( 'Conflict set and the three real pages', () => {
 	const activated: string[] = [];
+	const created: string[] = [];
 	let original = '';
+	let litespeedCache = '';
 	const have = themes();
 
 	test.beforeAll( () => {
@@ -72,12 +83,20 @@ test.describe( 'Conflict set and the three real pages', () => {
 			}
 		}
 		if ( activated.includes( 'litespeed-cache' ) ) {
+			// The page cache is on for the run; the value read here is put back in afterAll.
+			litespeedCache = wpCli( 'litespeed-option get cache' ).trim();
 			wpCli( 'litespeed-option set cache true' );
 		}
 		wpCli( 'option delete perfvrt_run' );
 	} );
 
 	test.afterAll( () => {
+		if ( created.length > 0 ) {
+			wpCli( `post delete ${ created.join( ' ' ) } --force` );
+		}
+		if ( activated.includes( 'litespeed-cache' ) && litespeedCache !== '' ) {
+			wpCli( `litespeed-option set cache ${ litespeedCache }` );
+		}
 		for ( const slug of activated ) {
 			wpCli( `plugin deactivate ${ slug }` );
 		}
@@ -95,23 +114,31 @@ test.describe( 'Conflict set and the three real pages', () => {
 	];
 
 	for ( const c of cases ) {
-		test( `${ c.name }: a Before and five checks are all same or text_only, never logged in`, async ( { page } ) => {
+		// `activated` fills in beforeAll, so the page-cache decision is taken inside the test, not here.
+		test( `${ c.name }: a Before and five checks are all same or text_only, never logged in (LiteSpeed page cache on: Before not_marked, no checks)`, async ( { page } ) => {
 			test.setTimeout( 10 * 60_000 );
 			test.skip( ! c.theme(), `the dev image has no such theme (factory#292)` );
 			test.skip( c.builder && ! activated.includes( 'elementor' ), 'Elementor is not in the dev image (factory#292)' );
+			// With LiteSpeed's page cache on, the Before is named `not_marked` and no checks run; the annotation says so.
+			const pageCacheOn = activated.includes( 'litespeed-cache' );
+			if ( pageCacheOn ) {
+				test.info().annotations.push( { type: 'outcome', description: 'LiteSpeed page cache on: Before must be not_marked, checks not run' } );
+			}
 
 			wpCli( `theme activate ${ c.theme() }` );
-			watch( createPage( 'Conflict page', c.builder ) );
+			const made = createPage( 'Conflict page', c.builder );
+			created.push( made.id );
+			watch( made.path );
 			await page.goto( OUR_SCREEN as string );
 			await page.getByRole( 'button', { name: 'Take the Before' } ).click();
-			await expect( page.locator( '.perfvrt-pages' ).getByText( /Before taken|did not|marker|Not marked/i ) ).toBeVisible( { timeout: 120_000 } );
+			await expect( page.locator( '.perfvrt-pages' ).getByText( pageCacheOn ? /Not marked|marker/i : /Before taken/ ) ).toBeVisible( { timeout: 120_000 } );
 
+			const want = pageCacheOn ? 'not_marked' : 'ok';
 			const before = rows( 'before' );
 			expect( before.length ).toBeGreaterThan( 0 );
-			// With the page cache on, a capture is built fresh or reported as not_marked, never a stored copy.
-			expect( before.every( ( r ) => /^(ok|not_marked) / .test( r ) ), before.join( ' | ' ) ).toBe( true );
+			expect( before.every( ( r ) => r.startsWith( `${ want } ` ) ), before.join( ' | ' ) ).toBe( true );
 
-			if ( before.every( ( r ) => r.startsWith( 'ok ' ) ) ) {
+			if ( ! pageCacheOn ) {
 				for ( let check = 1; check <= 5; check++ ) {
 					await expect( page.getByRole( 'button', { name: 'Check now' } ) ).toBeEnabled();
 					const previous = lastCheckId();
