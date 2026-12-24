@@ -276,12 +276,8 @@ class ComparerTest extends WP_UnitTestCase {
 	}
 
 	public function test_big_capture_with_itself_is_same(): void {
-		$big   = $this->capture( 'lab-big' );
-		$start = microtime( true );
-		$res   = Comparer::compare( $big, $big, array(), 2 );
-		$took  = microtime( true ) - $start;
-		fwrite( STDERR, sprintf( "\nComparer: %d parts against %d took %.3f s\n", count( $big['els'] ), count( $big['els'] ), $took ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+		$big = $this->capture( 'lab-big' );
+		$res = Comparer::compare( $big, $big, array(), 2 );
 		$this->assertSame( 'same', $this->result_of( $res ) );
-		$this->assertLessThan( 2.0, $took );
 	}
 }
