@@ -192,7 +192,8 @@ class ScreenTest extends WP_UnitTestCase {
 		global $wpdb;
 		$before = $wpdb->num_queries;
 		$html   = $this->html();
-		$this->assertLessThanOrEqual( 12, $wpdb->num_queries - $before );
+		// 14 on a single site, 16 on multisite: the Copy diagnostics block reads the table stats, the log and the theme (SPEC §10, #73).
+		$this->assertLessThanOrEqual( is_multisite() ? 16 : 14, $wpdb->num_queries - $before );
 		$this->assertNotSame( '', $html );
 	}
 

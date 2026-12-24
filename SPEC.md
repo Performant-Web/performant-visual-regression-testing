@@ -444,7 +444,7 @@ While a run is active, every route that changes something other than the run its
 | A run's load on the site | one request at a time: per watched page, 1 pre-check, then per width 2 frame loads for a Before or 1 for a check. At 10 pages and 2 widths: 50 page requests for a Before, 30 for a check | the lab's request log counts them |
 | Saving one capture (`POST /runs/<run>/captures`), comparison included | 8 queries of ours or fewer; under 2 seconds at 1,500 parts against 1,500 parts (nightly) | PHPUnit with the `/lab-big/` captures; the perf mu-plugin |
 | `finish`, `accept`, ignoring a part | 12 queries of ours or fewer, plus 4 per watched page | a test on each request |
-| Our screen | 12 queries of ours or fewer; the lists never read `data`, `skip` or `diff`; under 300 ms (nightly) | the lab set at 10 pages |
+| Our screen | 14 queries or fewer on a single site, 16 on multisite (the Copy diagnostics block reads the table stats, the event log and the theme; the screen is owner-only, so no caching for it: DECISIONS row 109); the lists never read `data`, `skip` or `diff`; under 300 ms (nightly) | the lab set at 10 pages |
 | Scripts and styles | only on our screen: `runner.js`, `frame.js`, `collector.js` and `map.js` together 15 KB or less, our style 3 KB or less, gzipped | the build's size check |
 | Stored data | at most 80 rows and 524,288 bytes per capture (§9) | `CaptureStoreTest` |
 | Autoloaded options | under 100 bytes (the schema version only) | autoload test (STANDARDS §4.3) |
