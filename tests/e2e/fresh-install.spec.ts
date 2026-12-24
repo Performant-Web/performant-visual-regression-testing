@@ -1,0 +1,72 @@
+import { test, expect } from '@wordpress/e2e-test-utils-playwright';
+import { clearDebugLog, outboundLogger, outboundRequests, runDueCron, testsCli, wpCli } from './utils/debug-log';
+import { lab, setLabPluginVersion } from './utils/lab';
+import { OUR_SCREEN, PLUGIN, setPluginStatus } from './utils/main-flow';
+
+// SPEC §6 "Must never 6" and §12: a fresh activation, then an update of the lab plugin, capture and
+// schedule nothing. Nothing is captured until the owner presses a button on our screen (SPEC §10,
+// "Background work: none"). The test starts from no data of ours: deactivate, uninstall (keeping the
+// folder, as lifecycle.spec does), then activate from the Plugins screen as an owner would.
+const SLUG = 'performant-visual-regression-testing';
+const OURS = 'plugins/performant-visual-regression-testing/';
+
+test.describe( 'Fresh install: nothing is captured or scheduled', () => {
+	test.describe.configure( { timeout: 300_000 } );
+
+	test.beforeAll( () => {
+		outboundLogger( 'on' );
+	} );
+
+	test.afterAll( async ( { requestUtils } ) => {
+		outboundLogger( 'off' );
+		// The lab plugin goes back to 1.0.0 and then the lab's own teardown removes it.
+		setLabPluginVersion( '1.0.0' );
+		lab( 'off' );
+		await setPluginStatus( requestUtils, 'active' );
+	} );
+
+	test( 'activation and a plugin update capture and schedule nothing', async ( { admin, page, requestUtils } ) => {
+		await setPluginStatus( requestUtils, 'inactive' );
+		expect( wpCli( `plugin uninstall ${ SLUG } --skip-delete` ), 'uninstall removes our data' ).toContain( 'Success' );
+		clearDebugLog();
+		outboundRequests();
+
+		await admin.visitAdminPage( 'plugins.php' );
+		const row = page.locator( `tr[data-plugin="${ PLUGIN }.php"]` );
+		await expect( row ).toBeVisible();
+		await row.getByRole( 'link', { name: /^Activate/ } ).click();
+		await expect( page.locator( `tr[data-plugin="${ PLUGIN }.php"].active` ) ).toBeVisible();
+
+		// The lab plugin: installed at 1.0.0, then its Version header becomes 1.1.0 and WordPress reads it.
+		setLabPluginVersion( '1.0.0' );
+		setLabPluginVersion( '1.1.0' );
+		wpCli( 'plugin list' );
+
+		await page.goto( '/' );
+		await admin.visitAdminPage( 'index.php' );
+		runDueCron();
+
+		expect(
+			Number( testsCli( 'wp eval \'global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM " . $wpdb->prefix . "perfvrt_captures" );\'' ).trim() ),
+			'no capture is written'
+		).toBe( 0 );
+		expect(
+			wpCli( 'eval \'echo get_option( "perfvrt_run", "absent" ) === "absent" ? "absent" : "present";\'' ).trim(),
+			'no active run is recorded'
+		).toBe( 'absent' );
+
+		const output = wpCli( 'cron event list --format=json' ).trim();
+		const events: { hook: string }[] = output.startsWith( '[' ) ? JSON.parse( output ) : [];
+		expect(
+			events.map( ( event ) => event.hook ).filter( ( hook ) => hook.startsWith( 'perfvrt' ) ),
+			'no scheduled event of ours (SPEC §10)'
+		).toEqual( [] );
+
+		const ours = outboundRequests().filter( ( request ) => ! request.loopback && request.callers.some( ( file ) => file.startsWith( OURS ) ) );
+		expect( ours, 'outbound requests from our files (SPEC §6.1)' ).toEqual( [] );
+
+		await page.goto( OUR_SCREEN );
+		await expect( page.locator( '.perfvrt-status[data-perfvrt-status="grey"]' ) ).toContainText( 'No Before yet' );
+		await expect( page.locator( 'table.perfvrt-pages tbody tr' ), 'one watched page' ).toHaveCount( 1 );
+	} );
+} );
