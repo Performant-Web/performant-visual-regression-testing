@@ -290,6 +290,10 @@ final class Status {
 			}
 		}
 		if ( $m > 0 ) {
+			if ( 1 === $m ) {
+				/* translators: %s: the date of the check. */
+				return self::line( 'green', sprintf( __( 'The page looks the same as the Before (checked %s).', 'performant-visual-regression-testing' ), $date( $checked ) ) );
+			}
 			/* translators: 1: pages checked, 2: the date of the check. */
 			return self::line( 'green', sprintf( __( 'All %1$d pages look the same as the Before (checked %2$s).', 'performant-visual-regression-testing' ), $m, $date( $checked ) ) );
 		}

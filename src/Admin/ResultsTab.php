@@ -97,7 +97,7 @@ final class ResultsTab {
 		if ( null === Runs::active() ) {
 			echo '<p><button type="button" class="button" data-perfvrt-accept="all">' . esc_html__( 'Accept all as the new Before', 'performant-visual-regression-testing' ) . '</button></p>';
 		}
-		echo '<table class="widefat striped perfvrt-results"><thead><tr>';
+		echo '<div class="perfvrt-table"><table class="widefat striped perfvrt-results"><thead><tr>';
 		foreach ( array( __( 'Address', 'performant-visual-regression-testing' ), __( 'Width', 'performant-visual-regression-testing' ), __( 'Result', 'performant-visual-regression-testing' ), __( 'Differences', 'performant-visual-regression-testing' ), __( 'Checked', 'performant-visual-regression-testing' ), '' ) as $head ) {
 			echo '<th>' . esc_html( $head ) . '</th>';
 		}
@@ -105,7 +105,7 @@ final class ResultsTab {
 		foreach ( $summary['rows'] as $row ) {
 			self::row( $row );
 		}
-		echo '</tbody></table>';
+		echo '</tbody></table></div>';
 	}
 
 	/**

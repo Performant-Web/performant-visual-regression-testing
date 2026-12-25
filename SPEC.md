@@ -349,7 +349,7 @@ A watched page's result is the earlier of its two widths' results in this table.
 | amber | in the last check, at least one page is `changed` | "<n> of <m> pages changed since the Before. Review them below." | accepted, ignored, or a later check |
 | amber | in the last check, at least one page is `blocked`, `off_site`, `redirected`, `not_marked`, `rejected` or `no_before` | "<n> of <m> pages could not be checked." | a later check, or the page is removed |
 | amber | a Before exists, and the site's versions now differ from the newest snapshot that any `before` or `check` row refers to; <n> is the number of lines `Versions` lists between that snapshot and now | "1 update since your last capture. Check now to see if anything changed." or "<n> updates since your last capture. Check now to see if anything changed." | a check finishes |
-| green | a check exists and every page is `same` or `text_only` | "All <m> pages look the same as the Before (checked <date>)." | — |
+| green | a check exists and every page is `same` or `text_only` | "All <m> pages look the same as the Before (checked <date>)." With one page: "The page looks the same as the Before (checked <date>)." | — |
 | grey | a Before exists and no check | "Before taken <date>. Run your updates, then press Check now." | — |
 | grey | otherwise | "No Before yet. Take one while the site looks right, then check after your next update." | — |
 
