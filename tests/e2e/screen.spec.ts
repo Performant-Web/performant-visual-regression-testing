@@ -45,6 +45,19 @@ test.describe( 'The screen (F7)', () => {
 		expect( await updates.getAttribute( 'href' ) ).toMatch( /\/wp-admin\/update-core\.php$/ );
 	} );
 
+	test( 'during a Before run at 1280 × 900, Cancel is in the window without scrolling', async ( { page } ) => {
+		reset( [ '/lab-break/' ] );
+		setBreak( 'none' );
+		await page.setViewportSize( { width: 1280, height: 900 } );
+		await page.goto( OUR_SCREEN as string );
+		await page.getByRole( 'button', { name: 'Take the Before' } ).click();
+		// The 800 px frame is what pushed Cancel down, so wait until it is in the panel.
+		await expect( page.locator( '.perfvrt-panel iframe' ) ).toBeAttached( { timeout: 90_000 } );
+		// ratio 1: the whole button is in the window, not just its top edge.
+		await expect( page.getByRole( 'button', { name: 'Cancel', exact: true } ) ).toBeInViewport( { ratio: 1 } );
+		expect( await page.evaluate( () => window.scrollY ) ).toBe( 0 );
+	} );
+
 	test( 'with JavaScript off: says what needs it, and still shows the header', async ( { browser } ) => {
 		const context = await browser.newContext( { javaScriptEnabled: false, storageState: process.env.STORAGE_STATE_PATH } );
 		try {

@@ -82,7 +82,8 @@
 				)
 			);
 		}
-		panel.append( panel.frameBox, panel.note, panel.buttons );
+		// The buttons control the run, so they sit above the frame, which changes as the run goes.
+		panel.append( panel.note, panel.buttons, panel.frameBox );
 		document
 			.querySelector( '.perfvrt-screen h1' )
 			.insertAdjacentElement( 'afterend', panel );
