@@ -290,7 +290,8 @@ final class Pages {
 	 * @param array<int|string, mixed> $parts Parsed URL.
 	 */
 	private static function is_private( array $parts ): bool {
-		$path  = rtrim( (string) ( $parts['path'] ?? '/' ), '/' );
+		// Check the path the browser will request, not the path as typed: `/x/../wp-admin/` is /wp-admin/.
+		$path  = rtrim( self::resolved_path( (string) ( $parts['path'] ?? '/' ) ), '/' );
 		$query = array();
 		wp_parse_str( (string) ( $parts['query'] ?? '' ), $query );
 		if ( isset( $query['rest_route'] ) || 'wp-login.php' === basename( $path ) ) {
@@ -307,6 +308,37 @@ final class Pages {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * The path as a browser resolves it (RFC 3986 §6.2.2): unreserved characters decoded, dot segments removed.
+	 *
+	 * @param string $path Path as typed.
+	 */
+	private static function resolved_path( string $path ): string {
+		$decoded  = preg_replace_callback(
+			'/%([0-9A-Fa-f]{2})/',
+			static function ( array $found ): string {
+				$char = chr( (int) hexdec( $found[1] ) );
+				return preg_match( '/[A-Za-z0-9._~-]/', $char ) ? $char : $found[0];
+			},
+			$path
+		);
+		$segments = array();
+		foreach ( explode( '/', (string) $decoded ) as $segment ) {
+			if ( '.' === $segment ) {
+				continue;
+			}
+			if ( '..' === $segment ) {
+				// Keep the leading empty segment, so the root stays put.
+				if ( count( $segments ) > 1 ) {
+					array_pop( $segments );
+				}
+				continue;
+			}
+			$segments[] = $segment;
+		}
+		return implode( '/', $segments );
 	}
 
 	/**

@@ -74,6 +74,11 @@ class PagesTest extends WP_UnitTestCase {
 		$this->assertSame( 'https://example.test/blog/about/', Pages::add( '/about/' )['url'] );
 	}
 
+	public function test_dot_segment_outside_admin_is_accepted(): void {
+		$this->home( 'https://example.test' );
+		$this->assertSame( 'https://example.test/x/../about/', Pages::add( 'https://example.test/x/../about/' )['url'] );
+	}
+
 	public function test_parameter_and_fragment_are_dropped(): void {
 		$this->home( 'https://example.test' );
 		$page = Pages::add( 'https://example.test/about/?perfvrt_capture=x#top' );
@@ -102,6 +107,10 @@ class PagesTest extends WP_UnitTestCase {
 			array( 'https://example.test/wp-login.php', 'perfvrt_not_public' ),
 			array( 'https://example.test/wp-json/wp/v2/posts', 'perfvrt_not_public' ),
 			array( 'https://example.test/?rest_route=/wp/v2/posts', 'perfvrt_not_public' ),
+			array( 'https://example.test/x/../wp-admin/', 'perfvrt_not_public' ),
+			array( 'https://example.test/./wp-login.php', 'perfvrt_not_public' ),
+			array( 'https://example.test/%2e%2e/wp-json/wp/v2/posts', 'perfvrt_not_public' ),
+			array( 'https://example.test/%77p-admin/', 'perfvrt_not_public' ),
 			array( 'not a url', 'perfvrt_bad_url' ),
 			array( 'ftp://example.test/', 'perfvrt_bad_url' ),
 		);
