@@ -47,6 +47,11 @@ test.describe( 'Result view', () => {
 		const maps = page.locator( '.perfvrt-maps' );
 		await expect( maps ).toHaveAttribute( 'data-perfvrt-drawn', /./ );
 
+		// #133: at a phone width the drawings scroll inside their own boxes, so the page never scrolls sideways.
+		await page.setViewportSize( { width: 390, height: 844 } );
+		expect( await page.evaluate( () => document.documentElement.scrollWidth ) ).toBeLessThanOrEqual( await page.evaluate( () => window.innerWidth ) );
+		const drawnAtPhone = await maps.getAttribute( 'data-perfvrt-drawn' );
+
 		for ( const side of [ 'before', 'now' ] ) {
 			const canvas = page.locator( `canvas[data-perfvrt-map="${ side }"]` );
 			const size = await canvas.boundingBox();
@@ -68,6 +73,7 @@ test.describe( 'Result view', () => {
 		await expect.poll( () => page.evaluate( () => window.scrollY ) ).toBeGreaterThan( 0 );
 		await expect( before ).toBeInViewport();
 		await expect.poll( () => outlinePixels( before ) ).toBeGreaterThan( 0 );
+		expect( await maps.getAttribute( 'data-perfvrt-drawn' ) ).toBe( drawnAtPhone );
 	} );
 	// SPEC F6: the list and the map number the same parts. With the shift switch the list has three entries; the added part is entry 1 and number 1 on Now.
 	test( 'numbers the added part on Now the same as its list entry', async ( { page } ) => {
