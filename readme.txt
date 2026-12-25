@@ -105,6 +105,9 @@ During a check, your own browser loads your site's own pages, as a logged-out vi
 
 == Changelog ==
 
+= Unreleased =
+* Fix: an address with `.` or `..` segments, or percent-encoded letters, that leads to an admin, login or API page is now refused.
+
 = 0.1.0 =
 * First release.
 * Copy diagnostics at the foot of the screen, for support requests.
