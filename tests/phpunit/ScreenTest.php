@@ -142,6 +142,22 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Check now', $html );
 	}
 
+	public function test_suggest_button_is_printed_with_an_empty_list_and_reads_nothing(): void {
+		$html = $this->html();
+		$this->assertStringContainsString( 'data-perfvrt-suggest', $html );
+		$this->assertStringContainsString( 'Suggest pages', $html );
+		$this->assertStringContainsString( 'id="perfvrt-suggestions"', $html );
+		$this->assertStringContainsString( 'aria-live="polite"', $html );
+		$this->assertStringNotContainsString( '<li', substr( $html, (int) strpos( $html, 'id="perfvrt-suggestions"' ), 200 ) );
+	}
+
+	public function test_suggest_button_is_hidden_during_a_run(): void {
+		Lifecycle::ensure_site();
+		Pages::ensure_home();
+		Runs::start( 'before', null, self::factory()->user->create() );
+		$this->assertStringNotContainsString( 'data-perfvrt-suggest', $this->html() );
+	}
+
 	public function test_check_now_needs_an_ok_before(): void {
 		Lifecycle::ensure_site();
 		Pages::ensure_home();

@@ -71,6 +71,16 @@ final class Screen {
 				/* translators: %s: the address of the page. */
 				'confirm'   => __( 'Stop watching %s? Its Before and results are deleted.', 'performant-visual-regression-testing' ),
 				'failed'    => __( 'That did not work. Reload the screen and try again.', 'performant-visual-regression-testing' ),
+				'suggest'   => array(
+					'empty' => __( 'Nothing to suggest: every public page of this site that we found is already watched.', 'performant-visual-regression-testing' ),
+					/* translators: %s: the error. */
+					'error' => __( 'Suggestions could not be loaded: %s.', 'performant-visual-regression-testing' ),
+					/* translators: %d: the most pages that can be watched. */
+					'cap'   => __( '%d pages is the limit. Remove one first.', 'performant-visual-regression-testing' ),
+					'add'   => __( 'Add', 'performant-visual-regression-testing' ),
+					'retry' => __( 'Retry', 'performant-visual-regression-testing' ),
+					'cap_n' => Pages::max_pages(),
+				),
 			)
 		);
 	}
@@ -357,6 +367,9 @@ final class Screen {
 		echo '<input type="url" id="perfvrt-url" class="regular-text" aria-describedby="perfvrt-url-error" /> ';
 		echo '<button type="button" class="button" data-perfvrt-add>' . esc_html__( 'Add', 'performant-visual-regression-testing' ) . '</button></p>';
 		echo '<p id="perfvrt-url-error" class="perfvrt-error" role="alert"></p>';
+		// F10: shown by the script; nothing is read until it is pressed.
+		echo '<p><button type="button" class="button button-secondary" data-perfvrt-suggest hidden>' . esc_html__( 'Suggest pages', 'performant-visual-regression-testing' ) . '</button></p>';
+		echo '<div id="perfvrt-suggestions" class="perfvrt-suggestions"><p id="perfvrt-suggest-status" aria-live="polite"></p><ul></ul></div>';
 	}
 
 	/**
