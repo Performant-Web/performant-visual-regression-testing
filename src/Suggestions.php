@@ -77,35 +77,61 @@ final class Suggestions {
 	}
 
 	/**
-	 * Content in the first classic menu that has items, in menu order. WordPress loads the items' posts
-	 * together with the items, so they are read from its cache; at most 20 items are asked for.
+	 * Content in the first classic menu that has items, in menu order.
 	 *
 	 * @return WP_Post[]
 	 */
 	private static function menu_posts(): array {
-		$out = array();
-		foreach ( wp_get_nav_menus() as $menu ) {
-			$items = wp_get_nav_menu_items(
-				$menu->term_id,
-				array(
-					'posts_per_page'         => self::$budget,
-					'update_post_term_cache' => false,
-				)
-			);
-			if ( empty( $items ) ) {
-				continue;
-			}
-			foreach ( $items as $item ) {
-				$post = 'post_type' === $item->type ? get_post( (int) $item->object_id ) : null;
-				if ( $post instanceof WP_Post && 'attachment' !== $post->post_type ) {
-					$out[ $post->ID ] = $post;
-				}
-			}
-			break;
+		$ids = self::menu_object_ids();
+		if ( array() === $ids ) {
+			return array();
 		}
-		$out = array_slice( array_values( $out ), 0, self::$budget );
-		self::spend( count( $out ) );
-		return $out;
+		return self::query(
+			array(
+				'post__in' => $ids,
+				'orderby'  => 'post__in',
+			)
+		);
+	}
+
+	/**
+	 * Object ids of the post items in the first menu that has any items, in menu order. One read of the
+	 * item rows, capped at 20, ordered the way wp_get_nav_menus() orders menus; core's menu functions
+	 * cost six queries of their own, which is over the budget.
+	 *
+	 * @return int[]
+	 */
+	private static function menu_object_ids(): array {
+		global $wpdb;
+		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One read of core's menu tables per call; a cache could serve a menu edited since.
+			$wpdb->prepare(
+				"SELECT tt.term_id AS menu, type.meta_value AS item_type, obj.meta_value AS object_id
+				FROM {$wpdb->posts} AS p
+				INNER JOIN {$wpdb->term_relationships} AS tr ON tr.object_id = p.ID
+				INNER JOIN {$wpdb->term_taxonomy} AS tt ON tt.term_taxonomy_id = tr.term_taxonomy_id AND tt.taxonomy = %s
+				INNER JOIN {$wpdb->terms} AS t ON t.term_id = tt.term_id
+				LEFT JOIN {$wpdb->postmeta} AS type ON type.post_id = p.ID AND type.meta_key = '_menu_item_type'
+				LEFT JOIN {$wpdb->postmeta} AS obj ON obj.post_id = p.ID AND obj.meta_key = '_menu_item_object_id'
+				WHERE p.post_type = 'nav_menu_item' AND p.post_status = 'publish'
+				ORDER BY t.name ASC, tt.term_id ASC, p.menu_order ASC, p.ID ASC
+				LIMIT %d",
+				'nav_menu',
+				self::MAX_READ
+			),
+			ARRAY_A
+		);
+		$menu = null;
+		$ids  = array();
+		foreach ( (array) $rows as $row ) {
+			$menu ??= $row['menu'];
+			if ( $row['menu'] !== $menu ) {
+				break; // Rows come grouped by menu; only the first menu with items counts.
+			}
+			if ( 'post_type' === $row['item_type'] && (int) $row['object_id'] > 0 ) {
+				$ids[] = (int) $row['object_id'];
+			}
+		}
+		return array_values( array_unique( $ids ) );
 	}
 
 	/**
