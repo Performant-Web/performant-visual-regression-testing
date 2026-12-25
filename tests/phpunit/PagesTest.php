@@ -177,4 +177,18 @@ class PagesTest extends WP_UnitTestCase {
 		Pages::unignore( $id, 'not-listed' );
 		$this->assertCount( 49, Pages::get( $id )['ignores'] );
 	}
+
+	public function test_set_widths_stores_and_removes_the_entry(): void {
+		$id = Pages::add( home_url( '/about/' ) )['id'];
+		$this->assertSame( array( 'phone' ), Pages::set_widths( $id, array( 'phone' ) )['widths'] );
+		$this->assertSame( array( 'phone' ), Pages::get( $id )['widths'] );
+		$this->assertArrayNotHasKey( 'widths', Pages::set_widths( $id, array( 'phone', 'desktop' ) ) );
+		Pages::set_widths( $id, array( 'tablet' ) );
+		$this->assertArrayNotHasKey( 'widths', Pages::set_widths( $id, null ) );
+		$this->assertSame( 'perfvrt_bad_width', Pages::set_widths( $id, array() )->get_error_code() );
+		$this->assertSame( 'perfvrt_no_page', Pages::set_widths( 99, null )->get_error_code() );
+		Pages::set_widths( $id, array( 'phone' ) );
+		Pages::remove( $id );
+		$this->assertNull( Pages::get( $id ) );
+	}
 }

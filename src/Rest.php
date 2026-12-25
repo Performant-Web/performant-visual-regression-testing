@@ -100,6 +100,15 @@ final class Rest {
 		);
 		register_rest_route(
 			self::NAMESPACE,
+			'/pages/(?P<id>\d+)/widths',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( self::class, 'set_page_widths' ),
+				'permission_callback' => $can,
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
 			'/pages/(?P<id>\d+)/ignores',
 			array(
 				array(
@@ -271,7 +280,62 @@ final class Rest {
 	 * GET /pages.
 	 */
 	public static function list_pages(): WP_REST_Response {
-		return new WP_REST_Response( Pages::all(), 200 );
+		$pages = array();
+		foreach ( Pages::all() as $page ) {
+			$pages[] = array_merge( $page, self::widths_of( $page ) );
+		}
+		return new WP_REST_Response( $pages, 200 );
+	}
+
+	/**
+	 * The widths in use for a page and whether it has its own list.
+	 *
+	 * @param array<string, mixed> $page The page.
+	 * @return array{widths: string[], own: bool}
+	 */
+	private static function widths_of( array $page ): array {
+		return array(
+			'widths' => Widths::for_page( $page ),
+			'own'    => isset( $page['widths'] ),
+		);
+	}
+
+	/**
+	 * POST /pages/<id>/widths: choose the widths a page is checked at, or null for the site's (F9).
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function set_page_widths( WP_REST_Request $request ) {
+		$id   = (int) $request['id'];
+		$page = Pages::get( $id );
+		if ( null === $page ) {
+			return new WP_Error( 'perfvrt_no_page', __( 'That page is not watched.', 'performant-visual-regression-testing' ), array( 'status' => 404 ) );
+		}
+		$params = (array) $request->get_json_params();
+		if ( ! $params ) {
+			$params = $request->get_body_params();
+		}
+		$widths = array_key_exists( 'widths', $params ) ? $params['widths'] : false;
+		if ( null !== $widths && ( ! is_array( $widths ) || ! self::valid_widths( $widths ) || array_values( $widths ) !== $widths ) ) {
+			return new WP_Error(
+				'perfvrt_bad_width',
+				__( 'Keep at least one width ticked.', 'performant-visual-regression-testing' ),
+				array(
+					'status' => 400,
+					'field'  => 'widths',
+				)
+			);
+		}
+		$busy = self::busy();
+		if ( $busy ) {
+			return $busy;
+		}
+		$saved = Pages::set_widths( $id, $widths );
+		if ( is_wp_error( $saved ) ) {
+			return $saved;
+		}
+		return new WP_REST_Response( array_merge( array( 'id' => $id ), self::widths_of( $saved ) ), 200 );
 	}
 
 	/**

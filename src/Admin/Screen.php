@@ -327,10 +327,10 @@ final class Screen {
 	 * @return array<int, array<string, array<string, mixed>>> Page id → width → row.
 	 */
 	private static function before_rows(): array {
-		$use = Widths::site();
+		$use = Results::page_widths();
 		$out = array();
 		foreach ( CaptureStore::rows( array( 'kind' => 'before' ) ) as $row ) {
-			if ( in_array( $row['width'], $use, true ) ) {
+			if ( in_array( $row['width'], $use[ (int) $row['page_id'] ] ?? array(), true ) ) {
 				$out[ (int) $row['page_id'] ][ $row['width'] ] = $row;
 			}
 		}

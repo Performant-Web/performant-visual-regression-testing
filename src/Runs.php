@@ -236,11 +236,15 @@ final class Runs {
 
 		$page_ids = array_values( array_unique( array_column( $run['items'], 'page' ) ) );
 		$widths   = array_values( array_unique( array_column( $run['items'], 'width' ) ) );
+		$pairs    = array();
+		foreach ( $run['items'] as $item ) {
+			$pairs[ (int) $item['page'] ][] = (string) $item['width'];
+		}
 		if ( 'check' === $run['type'] ) {
-			return self::finish_check( $run, $page_ids, $widths );
+			return self::finish_check( $run, $page_ids, $widths, $pairs );
 		}
 		$summary = self::summary( $run, $page_ids );
-		$done    = CaptureStore::commit( $run_id, 'before_new', $page_ids, $widths );
+		$done    = CaptureStore::commit( $run_id, 'before_new', $page_ids, $widths, $pairs );
 		if ( is_wp_error( $done ) ) {
 			return $done;
 		}
@@ -260,9 +264,10 @@ final class Runs {
 	 * @param array<string, mixed> $run      The run.
 	 * @param int[]                $page_ids Its pages.
 	 * @param string[]             $widths   Its widths.
+	 * @param array<int, string[]> $pairs    Its (page, width) pairs.
 	 * @return array<string, int>|WP_Error Watched pages per result.
 	 */
-	private static function finish_check( array $run, array $page_ids, array $widths ) {
+	private static function finish_check( array $run, array $page_ids, array $widths, array $pairs ) {
 		$by_page = array();
 		foreach ( CaptureStore::rows(
 			array(
@@ -272,7 +277,7 @@ final class Runs {
 		) as $row ) {
 			$by_page[ (int) $row['page_id'] ][] = (string) $row['result'];
 		}
-		$done = CaptureStore::commit( $run['id'], 'check_new', $page_ids, $widths );
+		$done = CaptureStore::commit( $run['id'], 'check_new', $page_ids, $widths, $pairs );
 		if ( is_wp_error( $done ) ) {
 			return $done;
 		}
@@ -337,8 +342,9 @@ final class Runs {
 	 * Whether a `before` row with state `ok` exists at a width in use.
 	 */
 	private static function has_before(): bool {
+		$use = Results::page_widths();
 		foreach ( CaptureStore::rows( array( 'kind' => 'before' ) ) as $row ) {
-			if ( 'ok' === $row['state'] && isset( self::widths()[ $row['width'] ] ) ) {
+			if ( 'ok' === $row['state'] && in_array( $row['width'], $use[ (int) $row['page_id'] ] ?? array(), true ) ) {
 				return true;
 			}
 		}
@@ -469,10 +475,11 @@ final class Runs {
 	 * @return array<int, array<string, mixed>>
 	 */
 	private static function items( array $pages, string $run_id, int $passes ): array {
-		$widths = self::widths();
-		$items  = array();
+		$sizes = Widths::sizes();
+		$items = array();
 		foreach ( $pages as $page ) {
-			foreach ( $widths as $width => $px ) {
+			foreach ( Widths::for_page( $page ) as $width ) {
+				$px      = $sizes[ $width ];
 				$items[] = array(
 					'page'   => (int) $page['id'],
 					'width'  => $width,

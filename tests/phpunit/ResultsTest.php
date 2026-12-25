@@ -324,4 +324,18 @@ class ResultsTest extends WP_UnitTestCase {
 		$this->assertSame( '{"els":[]}', \Performant\VisualRegression\CaptureStore::get( 1, 'phone', 'before' )['data'] );
 		$this->assertSame( 'changed', \Performant\VisualRegression\CaptureStore::get( 1, 'phone', 'check' )['result'] );
 	}
+
+	public function test_a_pages_own_widths_hide_its_other_rows(): void {
+		\Performant\VisualRegression\Pages::set_widths( 1, array( 'phone' ) );
+		$this->row( 1, 'desktop', 'check', array( 'result' => 'changed' ) );
+		$this->row( 1, 'phone', 'check' );
+		$out = Results::summary();
+		$this->assertSame( 1, $out['counts']['same'] );
+		$this->assertSame( 0, $out['counts']['changed'] );
+		$this->assertStringNotContainsString( 'changed', \Performant\VisualRegression\Status::header()['text'] );
+		Results::accept( 'all' );
+		$this->assertSame( 'changed', \Performant\VisualRegression\CaptureStore::get( 1, 'desktop', 'check' )['result'] );
+		\Performant\VisualRegression\Pages::set_widths( 1, null );
+		$this->assertSame( 1, Results::summary()['counts']['changed'] );
+	}
 }

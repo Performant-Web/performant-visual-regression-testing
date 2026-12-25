@@ -285,10 +285,10 @@ final class Cli {
 	 * @return array<int, string>
 	 */
 	private function before_taken(): array {
-		$use   = Results::widths();
+		$use   = Results::page_widths();
 		$taken = array();
 		foreach ( CaptureStore::rows( array( 'kind' => 'before' ) ) as $row ) {
-			if ( 'ok' !== $row['state'] || ! in_array( $row['width'], $use, true ) ) {
+			if ( 'ok' !== $row['state'] || ! in_array( $row['width'], $use[ (int) $row['page_id'] ] ?? array(), true ) ) {
 				continue;
 			}
 			$id = (int) $row['page_id'];
