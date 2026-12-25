@@ -71,6 +71,16 @@ final class Widths {
 	}
 
 	/**
+	 * A page's own list, in ALL order; empty when it has none.
+	 *
+	 * @param array<string, mixed> $page The page record.
+	 * @return string[]
+	 */
+	public static function own( array $page ): array {
+		return self::known( $page['widths'] ?? null );
+	}
+
+	/**
 	 * The word for a width.
 	 *
 	 * @param string $width The width.

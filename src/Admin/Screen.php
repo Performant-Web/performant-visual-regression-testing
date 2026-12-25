@@ -277,8 +277,11 @@ final class Screen {
 		foreach ( $pages as $page ) {
 			$id      = (int) $page['id'];
 			$ignored = count( Pages::ignore_list( $page ) );
-			echo '<tr><td><a href="' . esc_url( $page['url'] ) . '" target="_blank" rel="noopener">' . esc_html( $page['url'] ) . '</a></td>';
-			echo '<td>' . wp_kses( self::before_cell( $before[ $id ] ?? array() ), array( 'br' => array() ) ) . '</td>';
+			echo '<tr><td><a href="' . esc_url( $page['url'] ) . '" target="_blank" rel="noopener">' . esc_html( $page['url'] ) . '</a>';
+			self::widths_line( $page, $busy );
+			echo '</td>';
+			$use = Widths::for_page( $page );
+			echo '<td>' . wp_kses( self::before_cell( $before[ $id ] ?? array(), $use ), array( 'br' => array() ) ) . '</td>';
 			/* translators: %d: the number of ignored parts. */
 			echo '<td>' . esc_html( sprintf( __( '%d ignored', 'performant-visual-regression-testing' ), $ignored ) );
 			if ( ! $busy ) {
@@ -292,6 +295,41 @@ final class Screen {
 			echo '</td></tr>';
 		}
 		echo '</tbody></table></div>';
+	}
+
+	/**
+	 * A page's "Widths:" line (F9) and, outside a run, its "Change" control (needs JavaScript).
+	 *
+	 * @param array<string, mixed> $page The page.
+	 * @param bool                 $busy Whether a run is going on.
+	 */
+	private static function widths_line( array $page, bool $busy ): void {
+		$id  = (int) $page['id'];
+		$own = Widths::own( $page );
+		$use = Widths::for_page( $page );
+		$now = array() === $own
+			? __( 'Same as the site', 'performant-visual-regression-testing' )
+			: implode( ', ', array_map( array( Widths::class, 'label' ), $own ) );
+		/* translators: %s: "Same as the site" or the names of the widths. */
+		echo '<br>' . esc_html( sprintf( __( 'Widths: %s', 'performant-visual-regression-testing' ), $now ) );
+		if ( $busy ) {
+			return;
+		}
+		$box = 'perfvrt-widths-' . $id;
+		echo ' <button type="button" class="button-link" aria-expanded="false" aria-controls="' . esc_attr( $box ) . '" data-perfvrt-widths-toggle>' . esc_html__( 'Change', 'performant-visual-regression-testing' ) . '</button>';
+		echo '<fieldset id="' . esc_attr( $box ) . '" class="perfvrt-page-widths" data-perfvrt-page-widths="' . esc_attr( (string) $id ) . '" hidden><legend>' . esc_html__( 'Widths for this page', 'performant-visual-regression-testing' ) . '</legend>';
+		$px = Runs::sizes();
+		foreach ( Widths::ALL as $width ) {
+			$only = array( $width ) === $use;
+			/* translators: 1: Desktop, Tablet or Phone, 2: width in pixels. */
+			$text = sprintf( __( '%1$s, %2$d pixels', 'performant-visual-regression-testing' ), Widths::label( $width ), $px[ $width ] );
+			echo '<label><input type="checkbox" data-perfvrt-page-width="' . esc_attr( $width ) . '"' . checked( in_array( $width, $use, true ), true, false ) . ( $only ? ' disabled aria-describedby="' . esc_attr( $box ) . '-reason"' : '' ) . ' /> ' . esc_html( $text ) . '</label> ';
+		}
+		if ( 1 === count( $use ) ) {
+			echo '<span id="' . esc_attr( $box ) . '-reason">' . esc_html__( 'At least one width stays on.', 'performant-visual-regression-testing' ) . '</span> ';
+		}
+		echo '<button type="button" class="button" data-perfvrt-widths-site>' . esc_html__( "Use the site's widths", 'performant-visual-regression-testing' ) . '</button>';
+		echo '<span class="perfvrt-error" role="alert"></span></fieldset>';
 	}
 
 	/**
@@ -341,9 +379,10 @@ final class Screen {
 	 * F4's line for one page's Before.
 	 *
 	 * @param array<string, array<string, mixed>> $rows The page's rows by width.
+	 * @param string[]                            $widths The widths in use for the page.
 	 * @return string Text with at most a <br> in it; escape before printing.
 	 */
-	private static function before_cell( array $rows ): string {
+	private static function before_cell( array $rows, array $widths ): string {
 		$none = esc_html__( 'No Before yet', 'performant-visual-regression-testing' );
 		if ( array() === $rows ) {
 			return $none;
@@ -359,8 +398,9 @@ final class Screen {
 		}
 		$oldest = min( array_map( static fn( $row ) => (int) strtotime( $row['taken'] . ' UTC' ), $rows ) );
 		/* translators: %s: the date and time the Before was taken. */
-		$text = sprintf( __( 'Before taken %s', 'performant-visual-regression-testing' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $oldest ) );
-		return esc_html( $text ) . self::skipped_note( $rows );
+		$text  = sprintf( __( 'Before taken %s', 'performant-visual-regression-testing' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $oldest ) );
+		$names = implode( ', ', array_map( array( Widths::class, 'label' ), $widths ) );
+		return esc_html( $text . ' (' . $names . ')' ) . self::skipped_note( $rows );
 	}
 
 	/**

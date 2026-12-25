@@ -35,12 +35,12 @@ test.describe( 'A tablet width', () => {
 
 	test( 'is off until ticked, then captured, then hidden without losing anything', async ( { page } ) => {
 		await page.goto( OUR_SCREEN as string );
-		const tablet = page.getByLabel( 'Tablet, 768 pixels' );
+		const tablet = page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } );
 		await expect( tablet ).not.toBeChecked();
 		await tablet.check();
 		await expect( tablet ).toBeChecked();
 		await page.reload();
-		await expect( page.getByLabel( 'Tablet, 768 pixels' ) ).toBeChecked();
+		await expect( page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ) ).toBeChecked();
 
 		await page.getByRole( 'button', { name: 'Take the Before' } ).click();
 		await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toBeVisible();
@@ -48,8 +48,8 @@ test.describe( 'A tablet width', () => {
 		expect( beforeParts().sort() ).toEqual( [ 'desktop 1280 nav -', 'phone 390 - menu', 'tablet 768 - menu' ].sort() );
 		const before = tabletHash();
 
-		await page.getByLabel( 'Tablet, 768 pixels' ).uncheck();
-		await expect( page.getByLabel( 'Tablet, 768 pixels' ) ).not.toBeChecked();
+		await page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ).uncheck();
+		await expect( page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ) ).not.toBeChecked();
 		const frames: string[] = [];
 		page.on( 'request', ( r ) => {
 			if ( r.resourceType() === 'document' && r.url().includes( PATH ) && r.url().includes( 'perfvrt_capture' ) ) {
@@ -62,8 +62,59 @@ test.describe( 'A tablet width', () => {
 		expect( frames ).toHaveLength( 2 );
 		expect( tabletHash() ).toBe( before );
 
-		await page.getByLabel( 'Tablet, 768 pixels' ).check();
-		await expect( page.getByLabel( 'Tablet, 768 pixels' ) ).toBeChecked();
+		await page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ).check();
+		await expect( page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ) ).toBeChecked();
 		expect( tabletHash() ).toBe( before );
+	} );
+} );
+
+// SPEC F9 main flow: one page on Phone only through the Pages tab, the other on the site's widths.
+function pageBefore( path: string, width: string ): string {
+	return wpCli( `eval 'global $wpdb; foreach ( ${ NS }\\Pages::all() as $p ) { if ( wp_parse_url( $p["url"], PHP_URL_PATH ) === "${ path }" ) { echo "ROW " . md5( wp_json_encode( $wpdb->get_results( $wpdb->prepare( "SELECT * FROM " . ${ NS }\\Lifecycle::table() . " WHERE kind = \\"before\\" AND width = %s AND page_id = %d", "${ width }", $p["id"] ) ) ) ); } }'` )
+		.split( '\n' )
+		.find( ( line ) => line.startsWith( 'ROW ' ) ) as string;
+}
+
+test.describe( 'Widths for one page', () => {
+	test.beforeEach( () => {
+		lab( 'on' );
+		wpCli( 'eval \'delete_option( "perfvrt_run" ); delete_option( "perfvrt_settings" );\'' );
+		wpCli( `eval 'foreach ( ${ NS }\\Pages::all() as $p ) { ${ NS }\\Pages::remove( $p["id"] ); } ${ NS }\\Pages::add( home_url( "/lab-stable/" ) ); ${ NS }\\Pages::add( home_url( "/lab-shaky/" ) );'` );
+	} );
+	test.afterEach( () => {
+		wpCli( 'eval \'delete_option( "perfvrt_run" ); delete_option( "perfvrt_settings" );\'' );
+		lab( 'off' );
+	} );
+
+	test( 'a page on Phone only is captured once, and goes back to the site\'s widths', async ( { page } ) => {
+		await page.goto( OUR_SCREEN as string );
+		const stable = page.locator( '.perfvrt-pages tbody tr', { hasText: 'lab-stable' } );
+		const shaky = page.locator( '.perfvrt-pages tbody tr', { hasText: 'lab-shaky' } );
+		await expect( stable.getByText( 'Widths: Same as the site' ) ).toBeVisible();
+		await stable.getByRole( 'button', { name: 'Change' } ).click();
+		await expect( stable.getByRole( 'button', { name: 'Change' } ) ).toHaveAttribute( 'aria-expanded', 'true' );
+		await expect( stable.getByLabel( 'Tablet, 768 pixels' ) ).toBeVisible();
+		await stable.getByLabel( 'Desktop, 1280 pixels' ).uncheck();
+		await expect( page.locator( '.perfvrt-pages tbody tr', { hasText: 'lab-stable' } ).getByText( 'Widths: Phone' ) ).toBeVisible();
+		await expect( shaky.getByText( 'Widths: Same as the site' ) ).toBeVisible();
+
+		const requests: Array< { type: string; url: string } > = [];
+		page.on( 'request', ( r ) => requests.push( { type: r.resourceType(), url: r.url() } ) );
+		await page.getByRole( 'button', { name: 'Take the Before' } ).click();
+		await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toBeVisible();
+		await expect( shaky.getByText( /Before taken/ ) ).toBeVisible( { timeout: 90_000 } );
+		const labRequests = requests.filter( ( r ) => /\/lab-(stable|shaky)\//.test( r.url ) );
+		expect( labRequests.filter( ( r ) => r.type === 'fetch' ) ).toHaveLength( 2 );
+		const frames = labRequests.filter( ( r ) => r.type === 'document' && r.url.includes( 'perfvrt_capture' ) );
+		expect( frames.filter( ( r ) => r.url.includes( '/lab-stable/' ) ) ).toHaveLength( 2 );
+		expect( frames.filter( ( r ) => r.url.includes( '/lab-shaky/' ) ) ).toHaveLength( 4 );
+		await expect( stable.getByText( /\(Phone\)/ ) ).toBeVisible();
+
+		const phone = pageBefore( '/lab-stable/', 'phone' );
+		await stable.getByRole( 'button', { name: 'Change' } ).click();
+		await stable.getByRole( 'button', { name: "Use the site's widths" } ).click();
+		await expect( page.locator( '.perfvrt-pages tbody tr', { hasText: 'lab-stable' } ).getByText( 'Widths: Same as the site' ) ).toBeVisible();
+		expect( pageBefore( '/lab-stable/', 'desktop' ) ).toBe( 'ROW d751713988987e9331980363e24189ce' ); // No desktop Before row: its state is no_before.
+		expect( pageBefore( '/lab-stable/', 'phone' ) ).toBe( phone );
 	} );
 } );

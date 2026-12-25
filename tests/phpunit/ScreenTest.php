@@ -186,6 +186,33 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertSame( array(), \Performant\VisualRegression\CaptureStore::rows( array( 'kind' => 'before_new' ) ) );
 	}
 
+	public function test_pages_tab_shows_each_pages_widths_and_the_change_control(): void {
+		Lifecycle::ensure_site();
+		Pages::ensure_home();
+		$html = $this->html();
+		$this->assertStringContainsString( 'Widths: Same as the site', $html );
+		$this->assertStringContainsString( 'data-perfvrt-widths-toggle', $html );
+		$this->assertStringContainsString( 'Widths for this page', $html );
+		$this->assertSame( 3, substr_count( $html, 'data-perfvrt-page-width=' ) ); // Tablet offered though the site's box is off.
+		$this->assertStringContainsString( 'Use the site&#039;s widths', $html );
+
+		Pages::set_widths( 1, array( 'phone' ) );
+		$this->row( 1, 'phone', 'ok' );
+		$html = $this->html();
+		$this->assertStringContainsString( 'Widths: Phone', $html );
+		$this->assertMatchesRegularExpression( '/Before taken [^<]*\(Phone\)/', $html );
+	}
+
+	public function test_no_change_control_during_a_run(): void {
+		Lifecycle::ensure_site();
+		Pages::ensure_home();
+		Runs::start( 'before', null, self::factory()->user->create() );
+		$html = $this->html();
+		$this->assertStringContainsString( 'Widths: Same as the site', $html );
+		$this->assertStringNotContainsString( 'data-perfvrt-widths-toggle', $html );
+		$this->assertStringNotContainsString( 'data-perfvrt-page-width=', $html );
+	}
+
 	public function test_query_budget(): void {
 		Lifecycle::ensure_site();
 		Pages::ensure_home();
@@ -577,9 +604,11 @@ class ScreenTest extends WP_UnitTestCase {
 	public function test_the_screens_inputs_are_the_five(): void {
 		// Fillable inputs only: the diagnostics textarea is readonly with no name, and its button is not an input (SPEC §12 P2).
 		Pages::add( home_url( '/about/' ) );
-		$this->assertSame( 5, preg_match_all( '/<input /', $this->html() ) );
+		// Each row also holds F9's three boxes, shown only after "Change".
+		$extra = 3 * count( Pages::all() );
+		$this->assertSame( 5 + $extra, preg_match_all( '/<input /', $this->html() ) );
 		$this->assertSame( 1, preg_match_all( '/type="url"/', $this->html() ) );
-		$this->assertSame( 4, preg_match_all( '/type="checkbox"/', $this->html() ) );
+		$this->assertSame( 4 + $extra, preg_match_all( '/type="checkbox"/', $this->html() ) );
 	}
 
 	public function test_both_tabs_print_the_diagnostics_block(): void {

@@ -133,9 +133,41 @@
 		} );
 	}
 
+	function saveWidths( fieldset, widths, box ) {
+		const message = fieldset.querySelector( '.perfvrt-error' );
+		message.textContent = '';
+		apiFetch( {
+			path:
+				base +
+				'/pages/' +
+				fieldset.getAttribute( 'data-perfvrt-page-widths' ) +
+				'/widths',
+			method: 'POST',
+			data: { widths },
+		} ).then( reload, function ( error ) {
+			if ( box ) {
+				box.checked = ! box.checked;
+			}
+			message.textContent = ( error && error.message ) || config.failed;
+		} );
+	}
+
 	document.addEventListener( 'change', function ( event ) {
 		const box = event.target;
-		if ( box.hasAttribute( 'data-perfvrt-keep' ) ) {
+		if ( box.hasAttribute( 'data-perfvrt-page-width' ) ) {
+			const fieldset = box.closest( '[data-perfvrt-page-widths]' );
+			const widths = [];
+			fieldset
+				.querySelectorAll( '[data-perfvrt-page-width]' )
+				.forEach( function ( input ) {
+					if ( input.checked ) {
+						widths.push(
+							input.getAttribute( 'data-perfvrt-page-width' )
+						);
+					}
+				} );
+			saveWidths( fieldset, widths, box );
+		} else if ( box.hasAttribute( 'data-perfvrt-keep' ) ) {
 			saveSetting( box, { keep_data: box.checked } );
 		} else if ( box.hasAttribute( 'data-perfvrt-width' ) ) {
 			const widths = [];
@@ -159,7 +191,19 @@
 		if ( ! button ) {
 			return;
 		}
-		if ( button.hasAttribute( 'data-perfvrt-add' ) ) {
+		if ( button.hasAttribute( 'data-perfvrt-widths-toggle' ) ) {
+			const open = 'true' !== button.getAttribute( 'aria-expanded' );
+			button.setAttribute( 'aria-expanded', open ? 'true' : 'false' );
+			document.getElementById(
+				button.getAttribute( 'aria-controls' )
+			).hidden = ! open;
+		} else if ( button.hasAttribute( 'data-perfvrt-widths-site' ) ) {
+			saveWidths(
+				button.closest( '[data-perfvrt-page-widths]' ),
+				null,
+				null
+			);
+		} else if ( button.hasAttribute( 'data-perfvrt-add' ) ) {
 			add();
 		} else if ( button.hasAttribute( 'data-perfvrt-remove' ) ) {
 			remove( button );
