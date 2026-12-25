@@ -9,3 +9,4 @@
 .perfvrt-screen .perfvrt-table { max-width: 100%; overflow-x: auto; }
 /* #141: positioned, so the hidden link names (position: absolute) are clipped by this box. Unpositioned they sit past its edge and widen the page. */
 .perfvrt-screen .perfvrt-table { position: relative; }
+.perfvrt-screen .perfvrt-page-widths { margin: 0.5em 0 0; padding: 0; border: 0; }
