@@ -81,10 +81,8 @@ final class Pages {
 			return $error;
 		}
 		$data = self::load();
-		foreach ( $data['pages'] as $page ) {
-			if ( $page['url'] === $url ) {
-				return new WP_Error( 'perfvrt_duplicate', __( 'That page is already watched.', 'performant-visual-regression-testing' ), array( 'status' => 409 ) );
-			}
+		if ( self::is_watched( $url ) ) {
+			return new WP_Error( 'perfvrt_duplicate', __( 'That page is already watched.', 'performant-visual-regression-testing' ), array( 'status' => 409 ) );
 		}
 		$cap = self::max_pages();
 		if ( count( $data['pages'] ) >= $cap ) {
@@ -93,6 +91,30 @@ final class Pages {
 			return new WP_Error( 'perfvrt_cap', $message, array( 'status' => 409 ) );
 		}
 		return self::append( $url, $data );
+	}
+
+	/**
+	 * Whether an address is already watched (F1's duplicate rule: a different trailing slash is the same page).
+	 *
+	 * @param string $url A full address or a path starting with "/".
+	 */
+	public static function is_watched( string $url ): bool {
+		$want = untrailingslashit( self::normalise( $url ) );
+		foreach ( self::all() as $page ) {
+			if ( untrailingslashit( (string) $page['url'] ) === $want ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether an address passes F1's checks 1 to 3 (shape, on this site, public).
+	 *
+	 * @param string $url A full address or a path starting with "/".
+	 */
+	public static function is_watchable( string $url ): bool {
+		return null === self::check( self::normalise( $url ) );
 	}
 
 	/**

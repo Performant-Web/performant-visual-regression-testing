@@ -91,6 +91,15 @@ final class Rest {
 		);
 		register_rest_route(
 			self::NAMESPACE,
+			'/suggestions',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( self::class, 'suggestions' ),
+				'permission_callback' => $can,
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
 			'/pages/(?P<id>\d+)',
 			array(
 				'methods'             => WP_REST_Server::DELETABLE,
@@ -285,6 +294,19 @@ final class Rest {
 			$pages[] = array_merge( $page, self::widths_of( $page ) );
 		}
 		return new WP_REST_Response( $pages, 200 );
+	}
+
+	/**
+	 * GET /suggestions: public addresses worth watching, read from the site's own content. Read only, so it answers during a run.
+	 */
+	public static function suggestions(): WP_REST_Response {
+		return new WP_REST_Response(
+			array(
+				'suggestions' => Suggestions::all(),
+				'at_cap'      => count( Pages::all() ) >= Pages::max_pages(),
+			),
+			200
+		);
 	}
 
 	/**
