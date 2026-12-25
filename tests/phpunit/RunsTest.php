@@ -492,7 +492,6 @@ class RunsTest extends WP_UnitTestCase {
 		$this->assertSame( 768, $r['items'][0]['px'] );
 	}
 
-
 	/**
 	 * With tablet on (three widths), each save stays within 8 queries and finish within 12 + 4 per page (§10 v0.2).
 	 */

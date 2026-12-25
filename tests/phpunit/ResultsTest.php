@@ -208,11 +208,11 @@ class ResultsTest extends WP_UnitTestCase {
 	}
 
 	// phpcs:disable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Compact fixtures.
-	private function stored_break(): string {
+	private function stored_break( array $widths = array( 'desktop', 'phone' ) ): string {
 		$gone = json_decode( $this->fixture( 'lab-break-gone' ), true );
 		$data = json_decode( $this->fixture( 'lab-stable' ), true );
 		$diff = \Performant\VisualRegression\Comparer::compare( $data, $gone, array(), 2 );
-		foreach ( array( 'desktop', 'phone' ) as $width ) {
+		foreach ( $widths as $width ) {
 			$this->row( 1, $width, 'before', array( 'data' => $this->fixture( 'lab-stable' ), 'skip' => '[]' ) );
 			$this->row( 1, $width, 'check', array( 'result' => 'changed', 'data' => $this->fixture( 'lab-break-gone' ), 'diff' => wp_json_encode( $diff['diff'] ), 'diff_count' => $diff['count'] ) );
 		}
@@ -337,5 +337,42 @@ class ResultsTest extends WP_UnitTestCase {
 		$this->assertSame( 'changed', \Performant\VisualRegression\CaptureStore::get( 1, 'desktop', 'check' )['result'] );
 		\Performant\VisualRegression\Pages::set_widths( 1, null );
 		$this->assertSame( 1, Results::summary()['counts']['changed'] );
+	}
+
+	public function test_accept_with_three_widths_stays_in_budget(): void {
+		global $wpdb;
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'desktop', 'tablet', 'phone' ) ), false );
+		Pages::add( home_url( '/two/' ) );
+		foreach ( array( 1, 2 ) as $page ) {
+			foreach ( array( 'desktop', 'tablet', 'phone' ) as $width ) {
+				$this->pair( $page, $width, 'changed' );
+			}
+		}
+		$queries = $wpdb->num_queries;
+		$out     = Results::accept( 'all' );
+		$this->assertLessThanOrEqual( 12 + 4 * count( Pages::all() ), $wpdb->num_queries - $queries );
+		$this->assertSame( array( 1, 2 ), $out['accepted'] );
+		foreach ( array( 1, 2 ) as $page ) {
+			foreach ( array( 'desktop', 'tablet', 'phone' ) as $width ) {
+				$before = \Performant\VisualRegression\CaptureStore::get( $page, $width, 'before' );
+				$check  = \Performant\VisualRegression\CaptureStore::get( $page, $width, 'check' );
+				$this->assertSame( $check['data'], $before['data'], $page . ' ' . $width );
+			}
+		}
+	}
+
+	public function test_ignore_and_compare_again_with_three_widths_stays_in_budget(): void {
+		global $wpdb;
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'desktop', 'tablet', 'phone' ) ), false );
+		$key = $this->stored_break( array( 'desktop', 'tablet', 'phone' ) );
+		Pages::ignore( 1, $key, 'a.cta' );
+		$rows    = count( \Performant\VisualRegression\CaptureStore::rows() );
+		$queries = $wpdb->num_queries;
+		Results::compare_again( 1 );
+		$this->assertLessThanOrEqual( 12 + 4 * count( Pages::all() ), $wpdb->num_queries - $queries );
+		$this->assertSame( $rows, count( \Performant\VisualRegression\CaptureStore::rows() ) );
+		foreach ( array( 'desktop', 'tablet', 'phone' ) as $width ) {
+			$this->assertSame( 'same', \Performant\VisualRegression\CaptureStore::get( 1, $width, 'check' )['result'], $width );
+		}
 	}
 }
