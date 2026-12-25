@@ -135,7 +135,10 @@ class StatusTest extends WP_UnitTestCase {
 		$this->fresh();
 		$this->row( 1, 'desktop', 'before' );
 		$this->row( 1, 'desktop', 'check', array( 'result' => 'text_only' ) );
-		$this->assert_header( 'green', 'All 1 pages look the same as the Before (checked ' . $this->date( $this->taken( 'check' ) ) . ').' );
+		$this->assert_header( 'green', 'The page looks the same as the Before (checked ' . $this->date( $this->taken( 'check' ) ) . ').' );
+		$this->row( 2, 'desktop', 'before' );
+		$this->row( 2, 'desktop', 'check', array( 'result' => 'same' ) );
+		$this->assert_header( 'green', 'All 2 pages look the same as the Before (checked ' . $this->date( $this->taken( 'check' ) ) . ').' );
 	}
 
 	public function test_line_7_before_and_no_check(): void {

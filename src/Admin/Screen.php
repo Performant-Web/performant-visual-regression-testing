@@ -270,7 +270,7 @@ final class Screen {
 	 */
 	private static function table( array $pages, bool $busy ): void {
 		$before = self::before_rows();
-		echo '<table class="widefat striped perfvrt-pages"><thead><tr><th>' . esc_html__( 'Page', 'performant-visual-regression-testing' ) . '</th><th>' . esc_html__( 'Before', 'performant-visual-regression-testing' ) . '</th><th>' . esc_html__( 'Ignored', 'performant-visual-regression-testing' ) . '</th><th></th></tr></thead><tbody>';
+		echo '<div class="perfvrt-table"><table class="widefat striped perfvrt-pages"><thead><tr><th>' . esc_html__( 'Page', 'performant-visual-regression-testing' ) . '</th><th>' . esc_html__( 'Before', 'performant-visual-regression-testing' ) . '</th><th>' . esc_html__( 'Ignored', 'performant-visual-regression-testing' ) . '</th><th></th></tr></thead><tbody>';
 		foreach ( $pages as $page ) {
 			$id      = (int) $page['id'];
 			$ignored = count( Pages::ignore_list( $page ) );
@@ -288,7 +288,7 @@ final class Screen {
 			}
 			echo '</td></tr>';
 		}
-		echo '</tbody></table>';
+		echo '</tbody></table></div>';
 	}
 
 	/**

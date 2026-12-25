@@ -108,6 +108,8 @@ During a check, your own browser loads your site's own pages, as a logged-out vi
 = Unreleased =
 * Fix: an address with `.` or `..` segments, or percent-encoded letters, that leads to an admin, login or API page is now refused.
 * Fix: during a run the Cancel button is above the page frame, so it is on the first screen at a desktop size.
+* Fix: at a phone width the Results and Pages tables scroll inside their own box instead of making the whole screen scroll sideways.
+* Fix: "1 part" and "the page" instead of "1 parts" and "All 1 pages" in the results.
 
 = 0.1.0 =
 * First release.

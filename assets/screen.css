@@ -5,3 +5,5 @@
 /* #133: a drawing wider than the column scrolls inside its own box, so a phone-width window does not scroll the page. */
 .perfvrt-screen .perfvrt-maps > div { max-width: 100%; overflow-x: auto; }
 .perfvrt-screen .perfvrt-map { background: #fff; border: 1px solid #c3c4c7; }
+/* #131: a table wider than a phone-width window scrolls inside its own box, so the page does not scroll sideways. */
+.perfvrt-screen .perfvrt-table { max-width: 100%; overflow-x: auto; }

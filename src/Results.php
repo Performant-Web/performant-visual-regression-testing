@@ -289,12 +289,12 @@ final class Results {
 				return sprintf( __( 'An image no longer loads: %s', 'performant-visual-regression-testing' ), $to );
 			case 'removed':
 				/* translators: %d: how many parts were inside it. */
-				$inner = $in > 0 ? sprintf( __( ' (with %d parts inside it)', 'performant-visual-regression-testing' ), $in ) : '';
+				$inner = $in > 0 ? sprintf( _n( ' (with %d part inside it)', ' (with %d parts inside it)', $in, 'performant-visual-regression-testing' ), $in ) : '';
 				/* translators: %s: the name of the part. */
 				return sprintf( __( 'Gone: %s', 'performant-visual-regression-testing' ), $name ) . $inner;
 			case 'added':
 				/* translators: %d: how many parts are inside it. */
-				$inner = $in > 0 ? sprintf( __( ' (with %d parts inside it)', 'performant-visual-regression-testing' ), $in ) : '';
+				$inner = $in > 0 ? sprintf( _n( ' (with %d part inside it)', ' (with %d parts inside it)', $in, 'performant-visual-regression-testing' ), $in ) : '';
 				/* translators: %s: the name of the part. */
 				return sprintf( __( 'New: %s', 'performant-visual-regression-testing' ), $name ) . $inner;
 			case 'resized':
@@ -305,7 +305,7 @@ final class Results {
 				return sprintf( __( '%1$s: %2$s changed, %3$s → %4$s', 'performant-visual-regression-testing' ), $name, esc_html( self::prop_word( (string) ( $diff['prop'] ?? '' ) ) ), $from, $to );
 			case 'moved':
 				/* translators: 1: how many parts moved, 2: the largest move in pixels. */
-				return sprintf( __( '%1$d other parts moved, by up to %2$s pixels', 'performant-visual-regression-testing' ), $in, $to );
+				return sprintf( _n( '%1$d other part moved, by up to %2$s pixels', '%1$d other parts moved, by up to %2$s pixels', $in, 'performant-visual-regression-testing' ), $in, $to );
 			case 'page_size':
 				return self::page_size_line( $diff );
 			case 'text':

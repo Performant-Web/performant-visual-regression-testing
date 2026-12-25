@@ -74,6 +74,13 @@ test.describe( 'Result view', () => {
 		await expect( before ).toBeInViewport();
 		await expect.poll( () => outlinePixels( before ) ).toBeGreaterThan( 0 );
 		expect( await maps.getAttribute( 'data-perfvrt-drawn' ) ).toBe( drawnAtPhone );
+
+		// #131: at a phone width the Results and Pages tables scroll inside their own boxes, so the page never scrolls sideways.
+		for ( const tab of [ 'results', 'pages' ] ) {
+			await page.goto( `${ OUR_SCREEN as string }&tab=${ tab }` );
+			await expect( page.locator( '.perfvrt-screen table.widefat' ) ).toBeVisible();
+			expect( await page.evaluate( () => document.documentElement.scrollWidth ), `${ tab } tab fits` ).toBeLessThanOrEqual( 390 );
+		}
 	} );
 	// SPEC F6: the list and the map number the same parts. With the shift switch the list has three entries; the added part is entry 1 and number 1 on Now.
 	test( 'numbers the added part on Now the same as its list entry', async ( { page } ) => {
