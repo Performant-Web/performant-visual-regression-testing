@@ -491,4 +491,24 @@ class RunsTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'tablet', 'desktop', 'phone' ), array_column( $r['items'], 'width' ) );
 		$this->assertSame( 768, $r['items'][0]['px'] );
 	}
+
+
+	/**
+	 * With tablet on (three widths), each save stays within 8 queries and finish within 12 + 4 per page (§10 v0.2).
+	 */
+	public function test_three_widths_keep_the_query_budgets(): void {
+		global $wpdb;
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'desktop', 'tablet', 'phone' ) ), false );
+		$this->take_before();
+		$r = Runs::start( 'check', null, 1 );
+		$this->assertCount( 6, $r['items'] ); // Three widths, two passes each.
+		foreach ( $r['items'] as $item ) {
+			$queries = $wpdb->num_queries;
+			Runs::save( $r['run']['id'], $item['page'], $item['width'], 1, 'ok', null, $this->fixture( 'lab-break-gone' ) );
+			$this->assertLessThanOrEqual( 8, $wpdb->num_queries - $queries );
+		}
+		$queries = $wpdb->num_queries;
+		Runs::finish( $r['run']['id'] );
+		$this->assertLessThanOrEqual( 12 + 4 * 1, $wpdb->num_queries - $queries ); // One watched page.
+	}
 }

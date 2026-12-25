@@ -191,4 +191,25 @@ class PagesTest extends WP_UnitTestCase {
 		Pages::remove( $id );
 		$this->assertNull( Pages::get( $id ) );
 	}
+
+	/**
+	 * A page with its own widths still counts toward the 10-page cap, and its record gains only `widths` (SPEC §9 v0.2).
+	 */
+	public function test_a_page_with_its_own_widths_keeps_the_page_cap(): void {
+		$this->home( 'https://example.test' );
+		for ( $i = 2; $i <= 10; $i++ ) {
+			$this->assertIsArray( Pages::add( "/p{$i}/" ) );
+		}
+		$own = Pages::all()[0]['id'];
+		$this->assertSame( array( 'tablet' ), Pages::set_widths( $own, array( 'tablet' ) )['widths'] );
+
+		$this->assertSame( 'perfvrt_cap', Pages::add( '/p11/' )->get_error_code() );
+		$this->assertCount( 10, Pages::all() );
+
+		$plain = Pages::all()[1];
+		$this->assertEqualsCanonicalizing(
+			array_merge( array_keys( $plain ), array( 'widths' ) ),
+			array_keys( Pages::get( $own ) )
+		);
+	}
 }
