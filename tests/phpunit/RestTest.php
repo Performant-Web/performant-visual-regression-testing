@@ -10,6 +10,7 @@ namespace Performant\VisualRegression\Tests;
 use Performant\VisualRegression\Lifecycle;
 use Performant\VisualRegression\Pages;
 use Performant\VisualRegression\Runs;
+use Performant\VisualRegression\Widths;
 use WP_REST_Request;
 use WP_REST_Server;
 use WP_UnitTestCase;
@@ -323,7 +324,7 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertCount( 2, Runs::start( 'before', null, $this->admin )['items'] );
 		Runs::cancel();
 
-		foreach ( array( array(), array( 'tablet' ), 'phone', array( array( 'phone' ) ), array( 1 ) ) as $bad ) {
+		foreach ( array( array(), 'phone', array( array( 'phone' ) ), array( 1 ) ) as $bad ) {
 			$res = $this->call( 'POST', '/settings', array( 'widths' => $bad ) );
 			$this->assertSame( 400, $res->get_status() );
 			$this->assertSame( 'perfvrt_bad_settings', $res->get_data()['code'] );
@@ -338,6 +339,22 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertTrue( (bool) get_option( 'perfvrt_keep_data' ) );
 		$this->assertArrayNotHasKey( 'perfvrt_keep_data', wp_load_alloptions( true ) );
 		$this->assertArrayNotHasKey( 'perfvrt_settings', wp_load_alloptions( true ) );
+	}
+
+	public function test_settings_tablet_and_unknown_width(): void {
+		$res = $this->call( 'POST', '/settings', array( 'widths' => array( 'desktop', 'tablet' ) ) );
+		$this->assertSame( 200, $res->get_status() );
+		$this->assertSame( array( 'desktop', 'tablet' ), $res->get_data()['widths'] );
+		$this->assertSame( array( 'widths' => array( 'desktop', 'tablet' ) ), get_option( 'perfvrt_settings' ) );
+
+		$res = $this->call( 'POST', '/settings', array( 'widths' => array( 'desktop', 'watch' ) ) );
+		$this->assertSame( 400, $res->get_status() );
+		$this->assertSame( 'perfvrt_bad_width', $res->get_data()['code'] );
+		$this->assertSame( 'widths', $res->get_data()['data']['field'] );
+		$this->assertSame( array( 'widths' => array( 'desktop', 'tablet' ) ), get_option( 'perfvrt_settings' ) );
+
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'desktop', 'phone' ) ), false );
+		$this->assertSame( array( 'desktop', 'phone' ), Widths::site() );
 	}
 
 	public function test_settings_busy_and_permissions(): void {

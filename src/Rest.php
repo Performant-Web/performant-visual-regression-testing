@@ -20,8 +20,6 @@ final class Rest {
 
 	public const NAMESPACE = 'performant-vrt/v1';
 
-	/** The widths POST /settings accepts; tablet joins with its box (v0.2). */
-	private const SETTINGS_WIDTHS = array( 'desktop', 'phone' );
 
 	private const RUN = '(?P<run>[0-9a-f]{32})';
 
@@ -384,6 +382,16 @@ final class Rest {
 			return self::bad_settings( 'widths', __( 'Keep at least one width ticked.', 'performant-visual-regression-testing' ) );
 		}
 		$widths = $has_w ? $params['widths'] : null;
+		if ( $has_w && self::unknown_width( $widths ) ) {
+			return new WP_Error(
+				'perfvrt_bad_width',
+				__( 'That width is not one this plugin knows.', 'performant-visual-regression-testing' ),
+				array(
+					'status' => 400,
+					'field'  => 'widths',
+				)
+			);
+		}
 		if ( $has_w && ! self::valid_widths( $widths ) ) {
 			return self::bad_settings( 'widths', __( 'Keep at least one width ticked.', 'performant-visual-regression-testing' ) );
 		}
@@ -395,7 +403,7 @@ final class Rest {
 			return $busy;
 		}
 		if ( $has_w ) {
-			update_option( 'perfvrt_settings', array( 'widths' => array_values( array_intersect( self::SETTINGS_WIDTHS, $widths ) ) ), false );
+			update_option( 'perfvrt_settings', array( 'widths' => array_values( array_intersect( Widths::ALL, $widths ) ) ), false );
 		}
 		if ( $has_k ) {
 			update_option( 'perfvrt_keep_data', $params['keep_data'], false );
@@ -410,6 +418,15 @@ final class Rest {
 	}
 
 	/**
+	 * Whether a list holds a name that is not a known width (ignoring non-strings, which are a plain bad list).
+	 *
+	 * @param mixed $widths The widths from the request.
+	 */
+	private static function unknown_width( $widths ): bool {
+		return is_array( $widths ) && array() !== array_diff( array_filter( $widths, 'is_string' ), Widths::ALL );
+	}
+
+	/**
 	 * A non-empty list of known width names. Every element must be a string
 	 * before array_diff() compares it: array_diff() casts elements to strings,
 	 * so a nested array would raise a notice in debug.log.
@@ -420,7 +437,7 @@ final class Rest {
 		return is_array( $widths )
 			&& array() !== $widths
 			&& array_filter( $widths, 'is_string' ) === $widths
-			&& array() === array_diff( $widths, self::SETTINGS_WIDTHS );
+			&& array() === array_diff( $widths, Widths::ALL );
 	}
 
 	/**

@@ -169,6 +169,8 @@ final class Screen {
 			/* translators: %d: width in pixels. */
 			'desktop' => __( 'Desktop, %d pixels', 'performant-visual-regression-testing' ),
 			/* translators: %d: width in pixels. */
+			'tablet'  => __( 'Tablet, %d pixels', 'performant-visual-regression-testing' ),
+			/* translators: %d: width in pixels. */
 			'phone'   => __( 'Phone, %d pixels', 'performant-visual-regression-testing' ),
 		);
 		echo '<fieldset class="perfvrt-foot"><legend>' . esc_html__( 'Widths', 'performant-visual-regression-testing' ) . '</legend>';

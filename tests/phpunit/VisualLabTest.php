@@ -61,6 +61,13 @@ class VisualLabTest extends WP_UnitTestCase {
 		return $this->page( '/lab-break/' )['body'];
 	}
 
+	public function test_tablet_page_has_nav_and_menu_button(): void {
+		$page = $this->page( '/lab-tablet/' );
+		$this->assertSame( 200, $page['status'] );
+		$this->assertStringContainsString( '<nav class="bar"', $page['body'] );
+		$this->assertStringContainsString( 'class="menu-toggle"', $page['body'] );
+	}
+
 	public function test_statuses_and_headers(): void {
 		$this->assertSame( 500, $this->page( '/lab-500/' )['status'] );
 		$this->assertSame( 'DENY', $this->page( '/lab-deny/' )['headers']['X-Frame-Options'] );
