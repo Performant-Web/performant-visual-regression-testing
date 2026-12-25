@@ -294,6 +294,27 @@ class ScreenTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Each row's "View" link has its own screen-reader name (address and width), so the links tell apart.
+	 */
+	public function test_result_links_have_their_own_accessible_names(): void {
+		Lifecycle::ensure_site();
+		$desktop = Pages::add( home_url( '/links-a/' ) )['id'];
+		$phone   = Pages::add( home_url( '/links-b/' ) )['id'];
+		$this->row( $desktop, 'desktop', 'ok' );
+		$this->check_row( $desktop, 'desktop', 'changed' );
+		$this->row( $phone, 'phone', 'ok' );
+		$this->check_row( $phone, 'phone', 'changed' );
+		$_GET['tab'] = 'results';
+		$html        = $this->html();
+		unset( $_GET['tab'] );
+		preg_match_all( '/View<span class="screen-reader-text"> ([^<]+)<\/span>/', $html, $matches );
+		$this->assertCount( 2, $matches[1] );
+		$this->assertStringContainsString( '/links-a/, Desktop', $html );
+		$this->assertStringContainsString( '/links-b/, Phone', $html );
+		$this->assertNotSame( $matches[1][0], $matches[1][1] );
+	}
+
+	/**
 	 * The SQL that one render of the screen runs.
 	 *
 	 * @return string[]
