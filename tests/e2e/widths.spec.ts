@@ -1,4 +1,5 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
+import type { Locator, Page } from '@playwright/test';
 import { OUR_SCREEN } from './utils/main-flow';
 import { lab } from './utils/lab';
 import { wpCli } from './utils/debug-log';
@@ -34,6 +35,7 @@ test.describe( 'A tablet width', () => {
 	} );
 
 	test( 'is off until ticked, then captured, then hidden without losing anything', async ( { page } ) => {
+		test.setTimeout( 240_000 );
 		await page.goto( OUR_SCREEN as string );
 		const tablet = page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } );
 		await expect( tablet ).not.toBeChecked();
@@ -46,10 +48,23 @@ test.describe( 'A tablet width', () => {
 		await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toBeVisible();
 		await expect( page.locator( '.perfvrt-pages' ).getByText( /Before taken/ ) ).toBeVisible( { timeout: 90_000 } );
 		expect( beforeParts().sort() ).toEqual( [ 'desktop 1280 nav -', 'phone 390 - menu', 'tablet 768 - menu' ].sort() );
+		// The Results table appears only once a check exists, and the tablet row only while tablet is on. So take one
+		// check with tablet on and keep the tablet row's text: that is what the screen shows for it after the first check.
+		await page.getByRole( 'button', { name: 'Check now' } ).click();
+		await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toBeVisible();
+		await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toHaveCount( 0, { timeout: 90_000 } );
+		await page.goto( `${ OUR_SCREEN as string }&tab=results` );
+		const shownAfterFirstCheck = ( await tabletRow( page ).textContent() ) ?? '';
+		expect( shownAfterFirstCheck ).not.toBe( '' );
 		const before = tabletHash();
+		await page.goto( OUR_SCREEN as string );
 
-		await page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ).uncheck();
+		// The box is saved by an async POST /settings. Wait for that answer before the next step reads the saved setting.
+		await saveBox( page, () => page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ).uncheck() );
 		await expect( page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ) ).not.toBeChecked();
+		await page.reload();
+		await expect( page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ) ).not.toBeChecked();
+
 		const frames: string[] = [];
 		page.on( 'request', ( r ) => {
 			if ( r.resourceType() === 'document' && r.url().includes( PATH ) && r.url().includes( 'perfvrt_capture' ) ) {
@@ -61,12 +76,31 @@ test.describe( 'A tablet width', () => {
 		await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toHaveCount( 0, { timeout: 90_000 } );
 		expect( frames ).toHaveLength( 2 );
 		expect( tabletHash() ).toBe( before );
-
-		await page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ).check();
+		await saveBox( page, () => page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ).check() );
+		await page.goto( OUR_SCREEN as string );
 		await expect( page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ) ).toBeChecked();
 		expect( tabletHash() ).toBe( before );
+
+		// SPEC F8 criterion 3: the tablet rows come back on screen with their earlier results.
+		await page.goto( `${ OUR_SCREEN as string }&tab=results` );
+		await expect( tabletRow( page ) ).toHaveCount( 1 );
+		await expect( tabletRow( page ) ).toContainText( shownAfterFirstCheck );
 	} );
 } );
+
+/** Click a box and wait until the settings save it triggers has answered 200. */
+async function saveBox( page: Page, change: () => Promise< void > ): Promise< void > {
+	const saved = page.waitForResponse( ( r ) => r.url().includes( 'performant-vrt/v1/settings' ) && r.status() === 200 );
+	await change();
+	await saved;
+}
+
+/** The Results row for the tablet width of the watched lab page. */
+function tabletRow( page: Page ): Locator {
+	return page
+		.locator( '.perfvrt-results tbody tr', { hasText: PATH } )
+		.filter( { has: page.locator( 'td', { hasText: /^Tablet$/ } ) } );
+}
 
 // SPEC F9 main flow: one page on Phone only through the Pages tab, the other on the site's widths.
 function pageBefore( path: string, width: string ): string {
