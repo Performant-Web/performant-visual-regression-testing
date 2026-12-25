@@ -228,4 +228,61 @@ class CaptureStoreTest extends WP_UnitTestCase {
 		$this->put( 1, 'desktop', 'before_new' );
 		$this->assertSame( 1, $wpdb->num_queries - $before );
 	}
+
+	private function rows_for_page( int $page ): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM `' . Lifecycle::table() . '` WHERE page_id = %d', $page ) ); // phpcs:ignore WordPress.DB
+	}
+
+	private function rows_with_data(): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . Lifecycle::table() . '` WHERE data IS NOT NULL' ); // phpcs:ignore WordPress.DB
+	}
+
+	/**
+	 * With tablet on, a page has 3 widths × 4 kinds = 12 slots; writing the same slots again adds nothing (Must never 5).
+	 */
+	public function test_three_widths_hold_twelve_rows_per_page() {
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'desktop', 'tablet', 'phone' ) ), false );
+		foreach ( array( 'desktop', 'tablet', 'phone' ) as $width ) {
+			$this->seed_committed( 1, $width, self::RUN_B );
+		}
+		foreach ( array( 'desktop', 'tablet', 'phone' ) as $width ) {
+			foreach ( array( 'before_new', 'check_new' ) as $kind ) {
+				$this->assertTrue( $this->put( 1, $width, $kind ) );
+				$this->assertTrue( $this->put( 1, $width, $kind, self::RUN_B ) );
+			}
+		}
+		$this->assertSame( 12, $this->rows_for_page( 1 ) );
+		$this->assertWPError( $this->put( 1, 'watch', 'before_new' ) );
+		$this->assertSame( 12, $this->rows_for_page( 1 ) );
+	}
+
+	/**
+	 * Ten pages, three widths: 60 committed rows with data plus one active run's 30 staged rows is the most (90).
+	 */
+	public function test_ten_pages_three_widths_keep_at_most_ninety_rows_with_data() {
+		foreach ( range( 1, 10 ) as $page ) {
+			foreach ( array( 'desktop', 'tablet', 'phone' ) as $width ) {
+				$this->seed_committed( $page, $width, self::RUN_B );
+			}
+		}
+		$this->assertSame( 60, $this->rows_with_data() );
+
+		foreach ( range( 1, 10 ) as $page ) {
+			foreach ( array( 'desktop', 'tablet', 'phone' ) as $width ) {
+				$this->assertTrue( $this->put( $page, $width, 'before_new' ) );
+			}
+		}
+		$this->assertSame( 90, $this->rows_with_data() );
+
+		// The run writing its staged rows again, the same slots, must not grow the table.
+		foreach ( range( 1, 10 ) as $page ) {
+			foreach ( array( 'desktop', 'tablet', 'phone' ) as $width ) {
+				$this->assertTrue( $this->put( $page, $width, 'before_new' ) );
+			}
+		}
+		$this->assertSame( 90, $this->rows_with_data() );
+		$this->assertSame( 90, $this->count_rows() );
+	}
 }

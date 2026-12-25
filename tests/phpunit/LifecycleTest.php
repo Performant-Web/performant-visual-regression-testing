@@ -8,6 +8,8 @@
 namespace Performant\VisualRegression\Tests;
 
 use Performant\VisualRegression\Lifecycle;
+use Performant\VisualRegression\Pages;
+use Performant\VisualRegression\Runs;
 use WP_UnitTestCase;
 
 /**
@@ -197,5 +199,58 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertSame( 1, (int) get_option( 'perfvrt_db_version' ) );
 		$this->assertSame( Lifecycle::table(), $GLOBALS['wpdb']->get_var( "SHOW TABLES LIKE '" . Lifecycle::table() . "'" ) ); // phpcs:ignore WordPress.DB
 		restore_current_blog();
+	}
+
+	/**
+	 * SPEC §12 v0.2 "Upgrade": a v0.1 site keeps every option and row byte for byte, and its next Before run
+	 * is the same as v0.1's (each page at desktop and phone).
+	 */
+	public function test_v01_site_upgrades_without_changing_its_data() {
+		global $wpdb;
+		Lifecycle::install_site();
+		delete_option( 'perfvrt_pages' );
+		delete_option( 'perfvrt_run' );
+		Pages::add( home_url( '/about/' ) );
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'desktop', 'phone' ) ), false );
+		update_option( 'perfvrt_db_version', 1, true );
+		foreach ( array( 'desktop', 'phone' ) as $width ) {
+			foreach ( array( 'before', 'check' ) as $kind ) {
+				$wpdb->insert( // phpcs:ignore WordPress.DB
+					Lifecycle::table(),
+					array(
+						'page_id' => 1,
+						'width'   => $width,
+						'kind'    => $kind,
+						'run_id'  => str_repeat( 'a', 32 ),
+						'taken'   => '2026-01-01 00:00:00',
+						'state'   => 'ok',
+						'data'    => "{$width}-{$kind}",
+					)
+				);
+			}
+		}
+		// Options as their stored bytes (option_value), rows as JSON in id order.
+		$snapshot = static function (): array {
+			global $wpdb;
+			$option = static fn( string $name ) => $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB
+			return array(
+				'pages'    => $option( 'perfvrt_pages' ),
+				'settings' => $option( 'perfvrt_settings' ),
+				'version'  => $option( 'perfvrt_db_version' ),
+				'rows'     => wp_json_encode( $wpdb->get_results( 'SELECT * FROM `' . Lifecycle::table() . '` ORDER BY id ASC', ARRAY_A ) ), // phpcs:ignore WordPress.DB
+			);
+		};
+
+		$before = $snapshot();
+
+		Lifecycle::maybe_upgrade();
+
+		$this->assertSame( $before, $snapshot() );
+		$this->assertSame( 1, (int) get_option( 'perfvrt_db_version' ) );
+
+		$user = self::factory()->user->create();
+		$run  = Runs::start( 'before', null, $user );
+		$this->assertSame( array( 'desktop', 'phone' ), array_column( $run['items'], 'width' ) );
+		$this->assertSame( array( 1, 1 ), array_column( $run['items'], 'page' ) );
 	}
 }
