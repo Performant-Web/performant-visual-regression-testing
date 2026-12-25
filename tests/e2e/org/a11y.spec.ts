@@ -89,6 +89,24 @@ test.describe( 'Org pain suite: accessibility', () => {
 		await expectAccessible( page, 'pages-fresh' );
 	} );
 
+	test( 'the Pages tab with tablet, a page\'s width control and the suggestions open', async ( { page } ) => {
+		watchLabSet();
+		await page.goto( SCREEN );
+		const tablet = page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } );
+		await tablet.check();
+		await expect( tablet ).toBeChecked();
+		const row = page.locator( '.perfvrt-pages tbody tr', { hasText: 'lab-stable' } );
+		// Ticking tablet redraws the table; a click that lands before the redraw is lost, so click until it opens.
+		await expect( async () => {
+			await row.getByRole( 'button', { name: 'Change' } ).click();
+			await expect( row.getByRole( 'button', { name: 'Change' } ) ).toHaveAttribute( 'aria-expanded', 'true', { timeout: 2000 } );
+		} ).toPass( { timeout: 15_000 } );
+		await expect( row.getByLabel( 'Tablet, 768 pixels' ) ).toBeVisible();
+		await page.getByRole( 'button', { name: 'Suggest pages' } ).click();
+		await expect( page.locator( '#perfvrt-suggestions li' ).first() ).toBeVisible();
+		await expectAccessible( page, 'pages-v02' );
+	} );
+
 	test( 'the Results tab and the view of /lab-break/ after a check of the lab set', async ( { page } ) => {
 		await checkLabSet( page );
 

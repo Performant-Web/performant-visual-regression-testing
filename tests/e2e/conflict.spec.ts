@@ -113,6 +113,40 @@ test.describe( 'Conflict set and the three real pages', () => {
 		{ name: 'an Elementor page', theme: () => have.block, builder: true },
 	];
 
+	// SPEC §15 question 7: the tablet width on the block-theme real page, with only tablet ticked. If a check is
+	// not same or text_only, 768 stays and this failure names the page layout that broke.
+	test( 'a page in a block theme at the tablet width only: a Before and five checks are all same or text_only', async ( { page } ) => {
+		test.setTimeout( 10 * 60_000 );
+		test.skip( ! have.block, 'the dev image has no block theme (factory#292)' );
+		test.skip( activated.includes( 'litespeed-cache' ), 'LiteSpeed page cache on: the Before is not_marked (the cases below)' );
+		wpCli( `theme activate ${ have.block }` );
+		const made = createPage( 'Conflict page tablet', false );
+		created.push( made.id );
+		watch( made.path );
+		wpCli( 'eval \'update_option( "perfvrt_settings", array( "widths" => array( "tablet" ) ), false );\'' );
+		try {
+			await page.goto( OUR_SCREEN as string );
+			await expect( page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ) ).toBeChecked();
+			await page.getByRole( 'button', { name: 'Take the Before' } ).click();
+			await expect( page.locator( '.perfvrt-pages' ).getByText( /Before taken/ ) ).toBeVisible( { timeout: 120_000 } );
+			const before = rows( 'before' );
+			expect( before.length, 'one Before row, at tablet' ).toBe( 1 );
+			expect( before.every( ( r ) => r.startsWith( 'ok ' ) ), `Before of ${ made.path }: ${ before.join( ' | ' ) }` ).toBe( true );
+			for ( let check = 1; check <= 5; check++ ) {
+				await expect( page.getByRole( 'button', { name: 'Check now' } ) ).toBeEnabled();
+				const previous = lastCheckId();
+				await page.getByRole( 'button', { name: 'Check now' } ).click();
+				await expect.poll( () => lastCheckId(), { timeout: 90_000 } ).toBeGreaterThan( previous );
+				await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toHaveCount( 0, { timeout: 90_000 } );
+				const results = rows( 'check' );
+				expect( results.length, `check ${ check }` ).toBeGreaterThan( 0 );
+				expect( results.every( ( r ) => / (same|text_only) /.test( r ) ), `tablet layout of ${ made.path } (theme ${ have.block }) check ${ check }: ${ results.join( ' | ' ) }` ).toBe( true );
+			}
+		} finally {
+			wpCli( 'eval \'delete_option( "perfvrt_settings" );\'' );
+		}
+	} );
+
 	for ( const c of cases ) {
 		// `activated` fills in beforeAll, so the page-cache decision is taken inside the test, not here.
 		test( `${ c.name }: a Before and five checks are all same or text_only, never logged in (LiteSpeed page cache on: Before not_marked, no checks)`, async ( { page } ) => {
