@@ -25,8 +25,8 @@ Note: the e2e suite shares the dev site, so a `bin/check` run during the session
 - **Tables wider than a phone screen** (Results and Pages, 390 px): fixed here. Both tables now sit in a box that scrolls sideways on its own. Test: `review.spec.ts` › "draws Before and Now, and the removed part only on Before" (the #131 block).
 - **"1 parts", "1 other parts moved"**: fixed here with `_n()`. Test: `ResultsTest::test_line_text_for_each_kind`.
 - **"All 1 pages look the same as the Before"**: fixed here; one page reads "The page looks the same as the Before". Test: `StatusTest::test_line_6_green`. SPEC F7's status table updated.
-- Not fixed, noted: "1 of 1 pages did not load" and "1 of 1 pages changed" keep the plural; they read acceptably as "of N pages".
-- Not fixed, noted: every row's link is called "View", so a screen-reader list of links cannot tell them apart.
+- "1 of 1 pages did not load" and "1 of 1 pages changed" keep the plural: not a defect, decided in #140. They read as "of N pages", as SPEC F7 gives them.
+- Every row's link is called "View", so a screen-reader list of links cannot tell them apart: fixed in #141. Each link now has a hidden name with its address and width. Test: `ScreenTest::test_result_links_have_their_own_accessible_names`.
 
 ## Must never (SPEC §6)
 

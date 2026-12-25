@@ -128,7 +128,14 @@ final class ResultsTab {
 		$link = admin_url( 'tools.php?page=' . Screen::SLUG . '&view=' . (int) $row['page_id'] . '-' . $row['width'] );
 		echo '<td>' . esc_html( Status::label( $row['result'], $row['http_status'] ) ) . '</td>';
 		echo '<td>' . esc_html( (string) $row['diff_count'] ) . '</td><td>' . esc_html( (string) $when ) . '</td>';
-		echo '<td><a href="' . esc_url( $link ) . '">' . esc_html__( 'View', 'performant-visual-regression-testing' ) . '</a></td></tr>';
+		// The visible text stays "View" (SPEC F6). The hidden part gives each link its own name for screen readers.
+		$name = sprintf(
+			/* translators: 1: page address, 2: width label, for example "Phone". */
+			__( '%1$s, %2$s', 'performant-visual-regression-testing' ),
+			$row['url'],
+			$width
+		);
+		echo '<td><a href="' . esc_url( $link ) . '">' . esc_html__( 'View', 'performant-visual-regression-testing' ) . '<span class="screen-reader-text"> ' . esc_html( $name ) . '</span></a></td></tr>';
 	}
 
 	/**
