@@ -107,6 +107,7 @@ During a check, your own browser loads your site's own pages, as a logged-out vi
 
 = Unreleased =
 * Fix: an address with `.` or `..` segments, or percent-encoded letters, that leads to an admin, login or API page is now refused.
+* Fix: during a run the Cancel button is above the page frame, so it is on the first screen at a desktop size.
 
 = 0.1.0 =
 * First release.
