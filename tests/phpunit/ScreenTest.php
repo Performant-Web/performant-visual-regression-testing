@@ -143,7 +143,17 @@ class ScreenTest extends WP_UnitTestCase {
 	}
 
 	public function test_suggest_button_is_printed_with_an_empty_list_and_reads_nothing(): void {
+		$before  = did_filter( 'perfvrt_suggestions' );
+		$queries = array();
+		$record  = static function ( $query ) use ( &$queries ) {
+			$queries[] = $query;
+			return $query;
+		};
+		add_filter( 'query', $record );
 		$html = $this->html();
+		remove_filter( 'query', $record );
+		$this->assertSame( $before, did_filter( 'perfvrt_suggestions' ), 'Rendering must not run Suggestions.' );
+		$this->assertSame( array(), preg_grep( '/nav_menu/', $queries ), 'Rendering must not read menus.' );
 		$this->assertStringContainsString( 'data-perfvrt-suggest', $html );
 		$this->assertStringContainsString( 'Suggest pages', $html );
 		$this->assertStringContainsString( 'id="perfvrt-suggestions"', $html );
