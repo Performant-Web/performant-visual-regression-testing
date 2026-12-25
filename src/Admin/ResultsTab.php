@@ -10,6 +10,7 @@ namespace Performant\VisualRegression\Admin;
 use Performant\VisualRegression\Results;
 use Performant\VisualRegression\Runs;
 use Performant\VisualRegression\Status;
+use Performant\VisualRegression\Widths;
 
 /**
  * Prints the tab and the view of one result (`&view=<page id>-<width>`).
@@ -114,7 +115,7 @@ final class ResultsTab {
 	 * @param array<string, mixed> $row A row from Results::summary().
 	 */
 	private static function row( array $row ): void {
-		$width = 'phone' === $row['width'] ? __( 'Phone', 'performant-visual-regression-testing' ) : __( 'Desktop', 'performant-visual-regression-testing' );
+		$width = Widths::label( $row['width'] );
 		echo '<tr><td>' . esc_html( $row['url'] );
 		if ( $row['edited'] ) {
 			echo '<br>' . esc_html__( 'This page was edited after the Before was taken, so some changes are expected.', 'performant-visual-regression-testing' );
@@ -151,7 +152,7 @@ final class ResultsTab {
 			echo '<p>' . esc_html__( 'That result does not exist.', 'performant-visual-regression-testing' ) . '</p>' . $back; // phpcs:ignore WordPress.Security.EscapeOutput -- Built above from escaped parts.
 			return;
 		}
-		$width = 'phone' === $detail['width'] ? __( 'Phone', 'performant-visual-regression-testing' ) : __( 'Desktop', 'performant-visual-regression-testing' );
+		$width = Widths::label( $detail['width'] );
 		echo '<h2>' . esc_html( $detail['url'] . ' (' . $width . ')' ) . '</h2>';
 		if ( $detail['edited'] ) {
 			echo '<p>' . esc_html__( 'This page was edited after the Before was taken, so some changes are expected.', 'performant-visual-regression-testing' ) . '</p>';

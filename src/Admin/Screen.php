@@ -14,6 +14,7 @@ use Performant\VisualRegression\Results;
 use Performant\VisualRegression\Rest;
 use Performant\VisualRegression\Runs;
 use Performant\VisualRegression\Status;
+use Performant\VisualRegression\Widths;
 
 /**
  * Renders the screen on the server; every action is a call to a REST route from assets/screen.js.
@@ -324,9 +325,8 @@ final class Screen {
 	 * @return array<int, array<string, array<string, mixed>>> Page id → width → row.
 	 */
 	private static function before_rows(): array {
-		$settings = get_option( 'perfvrt_settings', array() );
-		$use      = is_array( $settings ) && isset( $settings['widths'] ) && is_array( $settings['widths'] ) ? $settings['widths'] : CaptureStore::WIDTHS;
-		$out      = array();
+		$use = Widths::site();
+		$out = array();
 		foreach ( CaptureStore::rows( array( 'kind' => 'before' ) ) as $row ) {
 			if ( in_array( $row['width'], $use, true ) ) {
 				$out[ (int) $row['page_id'] ][ $row['width'] ] = $row;
@@ -350,7 +350,7 @@ final class Screen {
 			foreach ( $rows as $width => $row ) {
 				if ( $state === $row['state'] ) {
 					$status = isset( $row['http_status'] ) ? (int) $row['http_status'] : null;
-					$prefix = 'phone' === $width ? __( 'Phone', 'performant-visual-regression-testing' ) : __( 'Desktop', 'performant-visual-regression-testing' );
+					$prefix = Widths::label( $width );
 					return esc_html( $prefix . ': ' . Status::label( $state, $status ) ) . '<br>' . esc_html( Status::fix( $state, $status ) );
 				}
 			}

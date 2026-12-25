@@ -20,6 +20,9 @@ final class Rest {
 
 	public const NAMESPACE = 'performant-vrt/v1';
 
+	/** The widths POST /settings accepts; tablet joins with its box (v0.2). */
+	private const SETTINGS_WIDTHS = array( 'desktop', 'phone' );
+
 	private const RUN = '(?P<run>[0-9a-f]{32})';
 
 	/**
@@ -392,7 +395,7 @@ final class Rest {
 			return $busy;
 		}
 		if ( $has_w ) {
-			update_option( 'perfvrt_settings', array( 'widths' => array_values( array_intersect( CaptureStore::WIDTHS, $widths ) ) ), false );
+			update_option( 'perfvrt_settings', array( 'widths' => array_values( array_intersect( self::SETTINGS_WIDTHS, $widths ) ) ), false );
 		}
 		if ( $has_k ) {
 			update_option( 'perfvrt_keep_data', $params['keep_data'], false );
@@ -417,7 +420,7 @@ final class Rest {
 		return is_array( $widths )
 			&& array() !== $widths
 			&& array_filter( $widths, 'is_string' ) === $widths
-			&& array() === array_diff( $widths, CaptureStore::WIDTHS );
+			&& array() === array_diff( $widths, self::SETTINGS_WIDTHS );
 	}
 
 	/**

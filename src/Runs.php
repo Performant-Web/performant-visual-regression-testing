@@ -19,11 +19,6 @@ final class Runs {
 	public const OPTION  = 'perfvrt_run';
 	public const EXPIRES = 600;
 
-	private const DEFAULT_PX = array(
-		'desktop' => 1280,
-		'phone'   => 390,
-	);
-
 	/**
 	 * The active run, or null when none runs or the last one expired.
 	 *
@@ -496,25 +491,16 @@ final class Runs {
 	 * @return array<string, int>
 	 */
 	public static function widths(): array {
-		$settings = get_option( 'perfvrt_settings', array() );
-		$use      = is_array( $settings ) && isset( $settings['widths'] ) && is_array( $settings['widths'] ) ? $settings['widths'] : CaptureStore::WIDTHS;
-		$out      = array_intersect_key( self::sizes(), array_flip( $use ) );
-		return array() === $out ? self::sizes() : $out;
+		return array_intersect_key( Widths::sizes(), array_flip( Widths::site() ) );
 	}
 
 	/**
-	 * Both widths' pixel sizes, in use or not (320 to 2,000).
+	 * Every known width's pixel size, in use or not.
 	 *
 	 * @return array<string, int>
 	 */
 	public static function sizes(): array {
-		$px  = apply_filters( 'perfvrt_widths', self::DEFAULT_PX );
-		$px  = is_array( $px ) ? $px : self::DEFAULT_PX;
-		$out = array();
-		foreach ( CaptureStore::WIDTHS as $width ) {
-			$out[ $width ] = max( 320, min( 2000, (int) ( $px[ $width ] ?? self::DEFAULT_PX[ $width ] ) ) );
-		}
-		return $out;
+		return Widths::sizes();
 	}
 
 	/**
