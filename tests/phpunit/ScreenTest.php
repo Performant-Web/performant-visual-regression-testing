@@ -538,6 +538,35 @@ class ScreenTest extends WP_UnitTestCase {
 		unset( $_GET['tab'] );
 	}
 
+	public function test_foot_has_three_boxes_with_tablet_off_by_default(): void {
+		foreach ( array( null, array( 'widths' => array( 'desktop', 'phone' ) ) ) as $option ) {
+			delete_option( 'perfvrt_settings' );
+			if ( $option ) {
+				update_option( 'perfvrt_settings', $option, false );
+			}
+			$html = $this->html();
+			$this->assertMatchesRegularExpression( '/data-perfvrt-width="desktop".*data-perfvrt-width="tablet".*data-perfvrt-width="phone"/s', $html );
+			$this->assertStringContainsString( 'Tablet, 768 pixels', $html );
+			$this->assertDoesNotMatchRegularExpression( '/data-perfvrt-width="tablet" checked/', $html );
+		}
+	}
+
+	public function test_only_tablet_ticked_is_disabled_with_the_reason(): void {
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'tablet' ) ), false );
+		$html = $this->html();
+		$this->assertMatchesRegularExpression( '/data-perfvrt-width="tablet" checked=\'checked\' disabled/', $html );
+		$this->assertStringContainsString( 'At least one width stays on.', $html );
+	}
+
+	public function test_tablet_bad_state_shows_its_label(): void {
+		update_option( 'perfvrt_settings', array( 'widths' => array( 'desktop', 'tablet' ) ), false );
+		Lifecycle::ensure_site();
+		Pages::ensure_home();
+		$this->row( 1, 'desktop', 'ok' );
+		$this->row( 1, 'tablet', 'timeout' );
+		$this->assertStringContainsString( 'Tablet: Too slow', $this->html() );
+	}
+
 	public function test_one_width_ticked_is_disabled_with_the_reason(): void {
 		update_option( 'perfvrt_settings', array( 'widths' => array( 'phone' ) ), false );
 		$html = $this->html();
@@ -545,12 +574,12 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'At least one width stays on.', $html );
 	}
 
-	public function test_the_screens_inputs_are_the_four(): void {
+	public function test_the_screens_inputs_are_the_five(): void {
 		// Fillable inputs only: the diagnostics textarea is readonly with no name, and its button is not an input (SPEC §12 P2).
 		Pages::add( home_url( '/about/' ) );
-		$this->assertSame( 4, preg_match_all( '/<input /', $this->html() ) );
+		$this->assertSame( 5, preg_match_all( '/<input /', $this->html() ) );
 		$this->assertSame( 1, preg_match_all( '/type="url"/', $this->html() ) );
-		$this->assertSame( 3, preg_match_all( '/type="checkbox"/', $this->html() ) );
+		$this->assertSame( 4, preg_match_all( '/type="checkbox"/', $this->html() ) );
 	}
 
 	public function test_both_tabs_print_the_diagnostics_block(): void {

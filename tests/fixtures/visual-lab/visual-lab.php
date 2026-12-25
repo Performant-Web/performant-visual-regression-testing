@@ -64,6 +64,7 @@ function perfvrt_lab_route( string $path ): ?array {
 			$delay = 5;
 			break;
 		case 'lab-stable':
+		case 'lab-tablet':
 		case 'lab-shaky':
 		case 'lab-break':
 		case 'lab-private':
@@ -101,6 +102,9 @@ function perfvrt_lab_page( string $path, string $mode ): string {
 	}
 	if ( 'lab-break' === $path && 'error' === $mode ) {
 		$after = '<script>throw new Error( "lab boom" );</script>';
+	}
+	if ( 'lab-tablet' === $path ) {
+		$main = '<nav class="bar">Menu</nav><button class="menu-toggle" type="button">Menu</button>' . $main . '<div class="gap" style="height:1200px"></div>';
 	}
 	if ( 'lab-private' === $path ) {
 		$main = perfvrt_lab_private();
