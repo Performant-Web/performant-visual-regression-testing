@@ -77,13 +77,14 @@ final class CaptureStore {
 	 * Turn a finished run's staged rows into the Before (or the check), replacing the old rows of those slots.
 	 * All or nothing: a failure rolls back, so the old Before stays.
 	 *
-	 * @param string   $run_id      The run.
-	 * @param string   $staged_kind `before_new` or `check_new`.
-	 * @param int[]    $page_ids    Pages to commit.
-	 * @param string[] $widths      Widths to commit.
+	 * @param string               $run_id      The run.
+	 * @param string               $staged_kind `before_new` or `check_new`.
+	 * @param int[]                $page_ids    Pages to commit.
+	 * @param string[]             $widths      Widths to commit.
+	 * @param array<int, string[]> $pairs       Page id → widths: when given, only these (page, width) pairs are replaced (F9).
 	 * @return true|WP_Error
 	 */
-	public static function commit( string $run_id, string $staged_kind, array $page_ids, array $widths ) {
+	public static function commit( string $run_id, string $staged_kind, array $page_ids, array $widths, array $pairs = array() ) {
 		global $wpdb;
 
 		if ( ! in_array( $staged_kind, self::STAGED, true ) || 1 !== preg_match( '/^[0-9a-f]{32}$/', $run_id ) ) {
@@ -100,6 +101,7 @@ final class CaptureStore {
 		$table   = '`' . Lifecycle::table() . '`';
 		$in_page = implode( ',', $pages );
 		$in_wid  = implode( ',', array_map( array( self::class, 'literal' ), $wids ) );
+		$slots   = self::slots( $pairs, "page_id IN ({$in_page}) AND width IN ({$in_wid})" );
 		$in_kind = implode( ',', array_map( array( self::class, 'literal' ), $doomed ) );
 		$run     = self::literal( $run_id );
 		$staged  = self::literal( $staged_kind );
@@ -107,8 +109,8 @@ final class CaptureStore {
 
 		$steps = array(
 			'START TRANSACTION',
-			"DELETE FROM {$table} WHERE page_id IN ({$in_page}) AND width IN ({$in_wid}) AND kind IN ({$in_kind})",
-			"UPDATE {$table} SET kind = {$new} WHERE run_id = {$run} AND kind = {$staged} AND page_id IN ({$in_page}) AND width IN ({$in_wid})",
+			"DELETE FROM {$table} WHERE {$slots} AND kind IN ({$in_kind})",
+			"UPDATE {$table} SET kind = {$new} WHERE run_id = {$run} AND kind = {$staged} AND {$slots}",
 			'COMMIT',
 		);
 		foreach ( $steps as $query ) {
@@ -119,6 +121,23 @@ final class CaptureStore {
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * The SQL condition naming the slots a commit replaces: the given pairs, else the fallback.
+	 *
+	 * @param array<int, string[]> $pairs    Page id → widths.
+	 * @param string               $fallback The condition when there are no pairs.
+	 */
+	private static function slots( array $pairs, string $fallback ): string {
+		$parts = array();
+		foreach ( $pairs as $page => $widths ) {
+			$wids = array_values( array_intersect( self::WIDTHS, $widths ) );
+			if ( array() !== $wids ) {
+				$parts[] = '(page_id = ' . (int) $page . ' AND width IN (' . implode( ',', array_map( array( self::class, 'literal' ), $wids ) ) . '))';
+			}
+		}
+		return array() === $parts ? $fallback : '(' . implode( ' OR ', $parts ) . ')';
 	}
 
 	/**

@@ -367,4 +367,39 @@ class RestTest extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 		$this->assertSame( 401, $this->call( 'POST', '/settings', array( 'keep_data' => true ) )->get_status() );
 	}
+
+	public function test_page_widths_route(): void {
+		$res = $this->call( 'POST', '/pages/1/widths', array( 'widths' => array( 'phone' ) ) );
+		$this->assertSame( 200, $res->get_status() );
+		$this->assertSame(
+			array(
+				'id'     => 1,
+				'widths' => array( 'phone' ),
+				'own'    => true,
+			),
+			$res->get_data()
+		);
+		$listed = $this->call( 'GET', '/pages' )->get_data()[0];
+		$this->assertSame( array( 'phone' ), $listed['widths'] );
+		$this->assertTrue( $listed['own'] );
+		$off = $this->call( 'POST', '/pages/1/widths', array( 'widths' => null ) );
+		$this->assertSame( array( 'desktop', 'phone' ), $off->get_data()['widths'] );
+		$this->assertFalse( $off->get_data()['own'] );
+
+		foreach ( array( array(), array( 'watch' ), 'phone', array( 1 ) ) as $bad ) {
+			$res = $this->call( 'POST', '/pages/1/widths', array( 'widths' => $bad ) );
+			$this->assertSame( 400, $res->get_status() );
+			$this->assertSame( 'perfvrt_bad_width', $res->get_data()['code'] );
+			$this->assertSame( 'widths', $res->get_data()['data']['field'] );
+		}
+		$this->assertSame( 'perfvrt_no_page', $this->call( 'POST', '/pages/999/widths', array( 'widths' => null ) )->get_data()['code'] );
+		$this->call( 'POST', '/runs', array( 'type' => 'before' ) );
+		$busy = $this->call( 'POST', '/pages/1/widths', array( 'widths' => array( 'phone' ) ) );
+		$this->assertSame( 409, $busy->get_status() );
+		$this->assertSame( 'perfvrt_busy', $busy->get_data()['code'] );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->call( 'POST', '/pages/1/widths', array( 'widths' => null ) )->get_status() );
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->call( 'POST', '/pages/1/widths', array( 'widths' => null ) )->get_status() );
+	}
 }

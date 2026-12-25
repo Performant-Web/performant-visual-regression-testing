@@ -183,6 +183,33 @@ final class Pages {
 	}
 
 	/**
+	 * Give a page its own list of widths, or take it back to the site's (F9).
+	 * A list equal to the site's own removes the entry.
+	 *
+	 * @param int           $id     Page id.
+	 * @param string[]|null $widths Known width names, or null for the site's.
+	 * @return array<string, mixed>|WP_Error The page.
+	 */
+	public static function set_widths( int $id, ?array $widths ) {
+		$data  = self::load();
+		$index = self::index( $data, $id );
+		if ( null === $index ) {
+			return self::no_page();
+		}
+		$list = null === $widths ? array() : array_values( array_intersect( Widths::ALL, $widths ) );
+		if ( null !== $widths && array() === $list ) {
+			return new WP_Error( 'perfvrt_bad_width', __( 'Keep at least one width ticked.', 'performant-visual-regression-testing' ), array( 'status' => 400 ) );
+		}
+		if ( array() === $list || Widths::site() === $list ) {
+			unset( $data['pages'][ $index ]['widths'] );
+		} else {
+			$data['pages'][ $index ]['widths'] = $list;
+		}
+		update_option( self::OPTION, $data, false );
+		return $data['pages'][ $index ];
+	}
+
+	/**
 	 * A page's ignored parts as `{ key, name }` entries (a bare key string is read as its own name).
 	 *
 	 * @param array<string, mixed> $page The page.

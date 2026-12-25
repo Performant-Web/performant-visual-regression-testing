@@ -18,11 +18,11 @@ final class Results {
 	 * @return array{rows: list<array<string, mixed>>, counts: array<string, int>, updates: array<string, mixed>}
 	 */
 	public static function summary(): array {
-		$use     = self::widths();
+		$use     = self::page_widths();
 		$befores = array();
 		$checks  = array();
 		foreach ( CaptureStore::rows() as $row ) {
-			if ( ! in_array( $row['width'], $use, true ) ) {
+			if ( ! in_array( $row['width'], $use[ (int) $row['page_id'] ] ?? array(), true ) ) {
 				continue;
 			}
 			$page = (int) $row['page_id'];
@@ -41,7 +41,7 @@ final class Results {
 			$oldest = self::oldest( $befores[ $id ] ?? array() );
 			$edited = null !== $oldest && isset( $modify[ $id ] ) && $modify[ $id ] > $oldest;
 			$found  = array();
-			foreach ( $use as $width ) {
+			foreach ( $use[ $id ] ?? array() as $width ) {
 				$check  = $checks[ $id ][ $width ] ?? null;
 				$rows[] = array(
 					'page_id'     => $id,
@@ -172,7 +172,7 @@ final class Results {
 		if ( null === $ids || array() !== array_diff( $ids, $watched ) ) {
 			return new \WP_Error( 'perfvrt_bad_pages', __( 'Those pages are not on the list.', 'performant-visual-regression-testing' ), array( 'status' => 400 ) );
 		}
-		$use    = self::widths();
+		$use    = self::page_widths();
 		$checks = array();
 		foreach ( CaptureStore::rows( array( 'kind' => 'check' ) ) as $row ) {
 			$checks[ (int) $row['page_id'] ][ $row['width'] ] = (string) $row['result'];
@@ -183,7 +183,7 @@ final class Results {
 		$pairs = array();
 		$left  = array();
 		foreach ( $ids as $id ) {
-			foreach ( $use as $width ) {
+			foreach ( $use[ $id ] ?? array() as $width ) {
 				$result = $checks[ $id ][ $width ] ?? null;
 				if ( null === $result ) {
 					continue;
@@ -355,8 +355,9 @@ final class Results {
 	 * Whether any width in use has an `ok` Before.
 	 */
 	public static function has_before(): bool {
+		$use = self::page_widths();
 		foreach ( CaptureStore::rows( array( 'kind' => 'before' ) ) as $row ) {
-			if ( 'ok' === $row['state'] && in_array( $row['width'], self::widths(), true ) ) {
+			if ( 'ok' === $row['state'] && in_array( $row['width'], $use[ (int) $row['page_id'] ] ?? array(), true ) ) {
 				return true;
 			}
 		}
@@ -364,7 +365,20 @@ final class Results {
 	}
 
 	/**
-	 * The widths in use, in Widths::ALL order.
+	 * The widths in use for each watched page (its own list, else the site's).
+	 *
+	 * @return array<int, string[]> Page id → widths, in Widths::ALL order.
+	 */
+	public static function page_widths(): array {
+		$map = array();
+		foreach ( Pages::all() as $page ) {
+			$map[ (int) $page['id'] ] = Widths::for_page( $page );
+		}
+		return $map;
+	}
+
+	/**
+	 * The site's widths in use, in Widths::ALL order.
 	 *
 	 * @return string[]
 	 */

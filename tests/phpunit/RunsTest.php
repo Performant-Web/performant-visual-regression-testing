@@ -465,4 +465,30 @@ class RunsTest extends WP_UnitTestCase {
 		update_option( 'perfvrt_settings', array( 'widths' => array( 'desktop', 'phone' ) ), false );
 		$this->assertSame( array( 'desktop', 'phone' ), array_keys( Runs::widths() ) );
 	}
+
+	public function test_items_follow_each_pages_widths_and_finish_keeps_other_rows(): void {
+		Pages::add( home_url( '/lab-shaky/' ) );
+		$this->run_all();
+		Runs::finish( Runs::active()['id'] );
+		$kept = CaptureStore::get( 1, 'desktop', 'before' );
+
+		Pages::set_widths( 1, array( 'phone' ) );
+		$r = Runs::start( 'before', null, $this->user );
+		$this->assertSame( array( 1, 2, 2, 3, 3 ), array_column( $r['items'], 'page' ) );
+		$this->assertSame( array( 'phone', 'desktop', 'phone', 'desktop', 'phone' ), array_column( $r['items'], 'width' ) );
+		foreach ( $r['items'] as $item ) {
+			$this->save_item( $r['run']['id'], $item );
+			Runs::save( $r['run']['id'], $item['page'], $item['width'], 2, 'ok', null, $this->json() );
+		}
+		$this->assertIsArray( Runs::finish( $r['run']['id'] ) );
+		$this->assertSame( $kept, CaptureStore::get( 1, 'desktop', 'before' ) );
+		$this->assertSame( $r['run']['id'], CaptureStore::get( 1, 'phone', 'before' )['run_id'] );
+	}
+
+	public function test_a_page_can_use_the_tablet_the_site_has_off(): void {
+		Pages::set_widths( 1, array( 'tablet' ) );
+		$r = Runs::start( 'before', null, $this->user );
+		$this->assertSame( array( 'tablet', 'desktop', 'phone' ), array_column( $r['items'], 'width' ) );
+		$this->assertSame( 768, $r['items'][0]['px'] );
+	}
 }

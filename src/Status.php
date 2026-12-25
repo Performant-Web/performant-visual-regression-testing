@@ -52,11 +52,11 @@ final class Status {
 			/* translators: %s: the database error. */
 			return self::line( 'red', sprintf( __( "The plugin's table could not be created: %s", 'performant-visual-regression-testing' ), (string) $state['table_error'] ) );
 		}
-		$use     = Results::widths();
+		$use     = Results::page_widths();
 		$befores = array();
 		$checks  = array();
 		foreach ( $rows ?? CaptureStore::rows() as $row ) {
-			if ( ! in_array( $row['width'], $use, true ) ) {
+			if ( ! in_array( $row['width'], $use[ (int) $row['page_id'] ] ?? array(), true ) ) {
 				continue;
 			}
 			if ( 'before' === $row['kind'] ) {
@@ -85,9 +85,9 @@ final class Status {
 			$rows  = CaptureStore::rows();
 			$wpdb->suppress_errors( $quiet );
 		}
-		$use    = Results::widths();
+		$use    = Results::page_widths();
 		$before = array_column( array_filter( $rows, static fn( $r ) => 'before' === $r['kind'] && 'ok' === $r['state'] ), 'taken' );
-		$checks = array_filter( $rows, static fn( $r ) => 'check' === $r['kind'] && in_array( $r['width'], $use, true ) );
+		$checks = array_filter( $rows, static fn( $r ) => 'check' === $r['kind'] && in_array( $r['width'], $use[ (int) $r['page_id'] ] ?? array(), true ) );
 		$last   = '';
 		foreach ( $checks as $check ) {
 			$last = max( $last, (string) $check['taken'] );
