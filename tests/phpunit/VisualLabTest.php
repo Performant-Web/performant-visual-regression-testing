@@ -166,4 +166,55 @@ class VisualLabTest extends WP_UnitTestCase {
 		}
 		$this->assertSame( 0, $this->http_calls );
 	}
+
+	public function test_content_set_is_idempotent_and_removable(): void {
+		perfvrt_lab_content_add();
+		perfvrt_lab_content_add();
+		$status = array(
+			'Lab Menu Page' => 'publish',
+			'Lab Page'      => 'publish',
+			'Lab Draft'     => 'draft',
+			'Lab Secret'    => 'publish',
+			'Lab Private'   => 'private',
+			'Lab Post'      => 'publish',
+		);
+		foreach ( $status as $title => $expected ) {
+			$found = get_posts(
+				array(
+					'post_type'   => 'any',
+					'post_status' => 'any',
+					'numberposts' => -1,
+					'title'       => $title,
+				)
+			);
+			$this->assertCount( 1, $found, $title );
+			$this->assertSame( $expected, $found[0]->post_status, $title );
+		}
+		$secret = get_posts(
+			array(
+				'post_type'   => 'page',
+				'numberposts' => 1,
+				'title'       => 'Lab Secret',
+			)
+		);
+		$this->assertSame( 'x', $secret[0]->post_password );
+
+		$menus = wp_get_nav_menus( array( 'name' => 'Lab menu' ) );
+		$this->assertCount( 1, $menus );
+		$items = wp_get_nav_menu_items( $menus[0]->term_id );
+		$this->assertCount( 1, $items );
+		$this->assertSame( 'Lab Menu Page', get_the_title( (int) $items[0]->object_id ) );
+
+		perfvrt_lab_content_remove();
+		$left = get_posts(
+			array(
+				'post_type'   => 'any',
+				'post_status' => 'any',
+				'numberposts' => -1,
+				's'           => 'Lab ',
+			)
+		);
+		$this->assertSame( array(), wp_list_pluck( $left, 'post_title' ) );
+		$this->assertFalse( wp_get_nav_menu_object( 'Lab menu' ) );
+	}
 }

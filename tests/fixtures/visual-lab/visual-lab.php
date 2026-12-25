@@ -257,3 +257,83 @@ add_filter(
 	10,
 	3
 );
+
+/**
+ * The lab content set (SPEC §12 v0.2): six items for the Pages tab's suggestions. Idempotent.
+ */
+function perfvrt_lab_content_add(): void {
+	perfvrt_lab_content_remove();
+	$menu_page = wp_insert_post(
+		array(
+			'post_title'  => 'Lab Menu Page',
+			'post_type'   => 'page',
+			'post_status' => 'publish',
+		)
+	);
+	wp_insert_post(
+		array(
+			'post_title'  => 'Lab Page',
+			'post_type'   => 'page',
+			'post_status' => 'publish',
+		)
+	);
+	wp_insert_post(
+		array(
+			'post_title'  => 'Lab Draft',
+			'post_type'   => 'page',
+			'post_status' => 'draft',
+		)
+	);
+	wp_insert_post(
+		array(
+			'post_title'    => 'Lab Secret',
+			'post_type'     => 'page',
+			'post_status'   => 'publish',
+			'post_password' => 'x',
+		)
+	);
+	wp_insert_post(
+		array(
+			'post_title'  => 'Lab Private',
+			'post_status' => 'private',
+		)
+	);
+	wp_insert_post(
+		array(
+			'post_title'  => 'Lab Post',
+			'post_status' => 'publish',
+		)
+	);
+	$menu = wp_create_nav_menu( 'Lab menu' );
+	if ( ! is_wp_error( $menu ) ) {
+		wp_update_nav_menu_item(
+			$menu,
+			0,
+			array(
+				'menu-item-object-id' => $menu_page,
+				'menu-item-object'    => 'page',
+				'menu-item-type'      => 'post_type',
+				'menu-item-status'    => 'publish',
+			)
+		);
+	}
+}
+
+/**
+ * Removes the lab content set: the "Lab " posts and the "Lab menu".
+ */
+function perfvrt_lab_content_remove(): void {
+	$titles = array( 'Lab Menu Page', 'Lab Page', 'Lab Draft', 'Lab Secret', 'Lab Private', 'Lab Post' );
+	foreach ( get_posts(
+		array(
+			'post_type'   => 'any',
+			'post_status' => 'any',
+			'numberposts' => -1,
+		)
+	) as $post ) {
+		if ( in_array( $post->post_title, $titles, true ) ) {
+			wp_delete_post( $post->ID, true );
+		}
+	}
+	wp_delete_nav_menu( 'Lab menu' );
+}
