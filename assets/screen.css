@@ -10,3 +10,5 @@
 /* #141: positioned, so the hidden link names (position: absolute) are clipped by this box. Unpositioned they sit past its edge and widen the page. */
 .perfvrt-screen .perfvrt-table { position: relative; }
 .perfvrt-screen .perfvrt-page-widths { margin: 0.5em 0 0; padding: 0; border: 0; }
+.perfvrt-screen .perfvrt-suggestions ul { margin: 0.5em 0; }
+.perfvrt-screen .perfvrt-suggestions li { margin-bottom: 0.5em; overflow-wrap: anywhere; }

@@ -47,6 +47,81 @@
 		} );
 	}
 
+	function element( tag, text ) {
+		const node = document.createElement( tag );
+		node.textContent = text;
+		return node;
+	}
+
+	function addSuggestion( button, url, message ) {
+		message.textContent = '';
+		apiFetch( {
+			path: base + '/pages',
+			method: 'POST',
+			data: { url },
+		} ).then(
+			function () {
+				window.location.hash = 'perfvrt-suggestions';
+				reload();
+			},
+			function ( error ) {
+				message.textContent =
+					( error && error.message ) || config.failed;
+				button.focus();
+			}
+		);
+	}
+
+	function suggest() {
+		const text = config.suggest;
+		const status = document.getElementById( 'perfvrt-suggest-status' );
+		const list = document.querySelector( '#perfvrt-suggestions ul' );
+		list.textContent = '';
+		status.textContent = '';
+		apiFetch( { path: base + '/suggestions' } ).then(
+			function ( answer ) {
+				const items = answer.suggestions || [];
+				if ( 0 === items.length ) {
+					status.textContent = text.empty;
+				} else if ( answer.at_cap ) {
+					status.textContent = text.cap.replace( '%d', text.cap_n );
+				}
+				items.forEach( function ( item ) {
+					const line = document.createElement( 'li' );
+					const button = element( 'button', text.add );
+					const message = element( 'span', '' );
+					button.type = 'button';
+					button.className = 'button';
+					button.disabled = !! answer.at_cap;
+					message.className = 'perfvrt-error';
+					message.setAttribute( 'role', 'alert' );
+					button.addEventListener( 'click', function () {
+						addSuggestion( button, item.url, message );
+					} );
+					line.appendChild( element( 'strong', item.title ) );
+					line.appendChild( document.createTextNode( ' ' ) );
+					line.appendChild( element( 'code', item.url ) );
+					line.appendChild( document.createTextNode( ' ' ) );
+					line.appendChild( button );
+					line.appendChild( message );
+					list.appendChild( line );
+				} );
+			},
+			function ( error ) {
+				const retry = element( 'button', text.retry );
+				retry.type = 'button';
+				retry.className = 'button';
+				retry.setAttribute( 'data-perfvrt-suggest', '' );
+				status.textContent = text.error.replace(
+					'%s',
+					( error && error.message ) || config.failed
+				);
+				status.appendChild( document.createTextNode( ' ' ) );
+				status.appendChild( retry );
+			}
+		);
+	}
+
 	function remove( button ) {
 		const url = button.getAttribute( 'data-perfvrt-url' );
 		// eslint-disable-next-line no-alert
@@ -205,6 +280,8 @@
 			);
 		} else if ( button.hasAttribute( 'data-perfvrt-add' ) ) {
 			add();
+		} else if ( button.hasAttribute( 'data-perfvrt-suggest' ) ) {
+			suggest();
 		} else if ( button.hasAttribute( 'data-perfvrt-remove' ) ) {
 			remove( button );
 		} else if ( button.hasAttribute( 'data-perfvrt-ignore' ) ) {
@@ -228,8 +305,18 @@
 		}
 	} );
 
-	// Without JavaScript the button stays hidden and the textarea still works.
-	document.querySelectorAll( '[data-perfvrt-copy]' ).forEach( function ( b ) {
-		b.hidden = false;
-	} );
+	// Without JavaScript the buttons stay hidden and the textarea still works.
+	document
+		.querySelectorAll( '[data-perfvrt-copy], [data-perfvrt-suggest]' )
+		.forEach( function ( b ) {
+			b.hidden = false;
+		} );
+
+	// After Add reloaded the tab, show the list again (only if the owner pressed the button first).
+	if ( '#perfvrt-suggestions' === window.location.hash ) {
+		const again = document.querySelector( '[data-perfvrt-suggest]' );
+		if ( again ) {
+			suggest();
+		}
+	}
 } )( window.wp.apiFetch, window.perfvrtScreen );
