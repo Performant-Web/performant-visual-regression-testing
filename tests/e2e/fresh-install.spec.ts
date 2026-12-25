@@ -8,6 +8,7 @@ import { OUR_SCREEN, PLUGIN, setPluginStatus } from './utils/main-flow';
 // "Background work: none"). The test starts from no data of ours: deactivate, uninstall (keeping the
 // folder, as lifecycle.spec does), then activate from the Plugins screen as an owner would.
 const SLUG = 'performant-visual-regression-testing';
+const NS = '\\Performant\\VisualRegression';
 const OURS = 'plugins/performant-visual-regression-testing/';
 
 test.describe( 'Fresh install: nothing is captured or scheduled', () => {
@@ -79,5 +80,40 @@ test.describe( 'Fresh install: nothing is captured or scheduled', () => {
 		await page.goto( OUR_SCREEN );
 		await expect( page.locator( '.perfvrt-status[data-perfvrt-status="grey"]' ) ).toContainText( 'No Before yet' );
 		await expect( page.locator( 'table.perfvrt-pages tbody tr' ), 'one watched page' ).toHaveCount( 1 );
+	} );
+
+	test( 'v0.1 options in place: loading the plugin and ticking tablet capture and schedule nothing', async ( { admin, page, requestUtils } ) => {
+		await setPluginStatus( requestUtils, 'inactive' );
+		expect( wpCli( `plugin uninstall ${ SLUG } --skip-delete` ), 'uninstall removes our data' ).toContain( 'Success' );
+		await setPluginStatus( requestUtils, 'active' );
+		// What v0.1 stored: settings with no `tablet`, and a watched page with no `widths`.
+		wpCli( 'eval \'update_option( "perfvrt_settings", array( "widths" => array( "desktop", "phone" ) ), false );\'' );
+		wpCli( `eval '${ NS }\\Pages::add( home_url( "/lab-stable/" ) );'` );
+		const stored = wpCli( 'eval \'echo in_array( "tablet", get_option( "perfvrt_settings" )["widths"], true ) ? "has-tablet" : "no-tablet";\'' ).trim();
+		expect( stored, 'the v0.1 options have no tablet (self-check)' ).toBe( 'no-tablet' );
+		clearDebugLog();
+		outboundRequests();
+
+		await admin.visitAdminPage( 'index.php' );
+		await page.goto( OUR_SCREEN );
+		const tablet = page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } );
+		await expect( tablet ).not.toBeChecked();
+		await tablet.check();
+		await expect( tablet ).toBeChecked();
+		await page.reload();
+		await expect( page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ), 'the choice was saved' ).toBeChecked();
+		runDueCron();
+
+		const count = wpCli( 'eval \'global $wpdb; echo $wpdb->get_var( "SELECT COUNT(*) FROM " . $wpdb->prefix . "perfvrt_captures" );\'' ).trim();
+		expect( count, 'the capture count is a number' ).toMatch( /^\d+$/ );
+		expect( Number( count ), 'no capture is written' ).toBe( 0 );
+		expect( wpCli( 'eval \'echo get_option( "perfvrt_run", "absent" ) === "absent" ? "absent" : "present";\'' ).trim(), 'no run' ).toBe( 'absent' );
+
+		const output = wpCli( 'cron event list --format=json' ).trim();
+		expect( output, 'the cron listing is a JSON array' ).toMatch( /^\[/ );
+		const events: { hook: string }[] = JSON.parse( output );
+		expect( events.map( ( event ) => event.hook ).filter( ( hook ) => hook.startsWith( 'perfvrt' ) ), 'no scheduled event of ours' ).toEqual( [] );
+		const ours = outboundRequests().filter( ( request ) => ! request.loopback && request.callers.some( ( file ) => file.startsWith( OURS ) ) );
+		expect( ours, 'outbound requests from our files' ).toEqual( [] );
 	} );
 } );

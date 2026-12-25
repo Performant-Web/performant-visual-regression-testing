@@ -6,7 +6,7 @@ import { submitLoginForm } from './utils/login';
 import { wpCli } from './utils/debug-log';
 
 // SPEC §12 (row F7): refusals in a browser. A subscriber gets WordPress's "not allowed" page for the
-// screen, and 403 from three routes with their own REST nonce; with no cookies the same routes answer
+// screen, and 403 from the routes below with their own REST nonce; with no cookies the same routes answer
 // 401. The full route list and its refusals are RestTest's (PHPUnit) and org/security.spec's.
 const LOGIN = 'perfvrt_e2e_subscriber';
 const PASSWORD = randomBytes( 18 ).toString( 'base64url' );
@@ -18,6 +18,9 @@ const CALLS: Call[] = [
 	{ name: 'GET /pages', method: 'GET', route: '/performant-vrt/v1/pages' },
 	{ name: 'POST /runs', method: 'POST', route: '/performant-vrt/v1/runs', data: { type: 'before' } },
 	{ name: 'POST /results/accept', method: 'POST', route: '/performant-vrt/v1/results/accept', data: { pages: [ 1 ] } },
+	// v0.2 (F9, F10): suggestions and a page's widths.
+	{ name: 'GET /suggestions', method: 'GET', route: '/performant-vrt/v1/suggestions' },
+	{ name: 'POST /pages/<id>/widths', method: 'POST', route: '/performant-vrt/v1/pages/1/widths', data: { widths: [ 'phone' ] } },
 ];
 
 async function send( request: APIRequestContext, call: Call, nonce?: string ): Promise< number > {
@@ -30,6 +33,10 @@ async function send( request: APIRequestContext, call: Call, nonce?: string ): P
 
 function runState(): string {
 	return wpCli( 'eval \'echo wp_json_encode( get_option( "perfvrt_run", "absent" ) );\'' ).trim();
+}
+
+function pageWidths(): string {
+	return wpCli( 'eval \'echo md5( wp_json_encode( \\Performant\\VisualRegression\\Pages::all() ) );\'' ).trim();
 }
 
 test.describe( 'Refusals (F7)', () => {
@@ -60,10 +67,12 @@ test.describe( 'Refusals (F7)', () => {
 			expect( nonce ).toMatch( /^[0-9a-f]{10}$/ );
 
 			const before = runState();
+			const widths = pageWidths();
 			for ( const call of CALLS ) {
 				expect( await send( context.request, call, nonce ), call.name ).toBe( 403 );
 			}
 			expect( runState(), 'nothing started' ).toBe( before );
+			expect( pageWidths(), 'no page width changed' ).toBe( widths );
 		} finally {
 			await context.close();
 		}
@@ -73,10 +82,12 @@ test.describe( 'Refusals (F7)', () => {
 		const context = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
 		try {
 			const before = runState();
+			const widths = pageWidths();
 			for ( const call of CALLS ) {
 				expect( await send( context.request, call ), call.name ).toBe( 401 );
 			}
 			expect( runState(), 'nothing started' ).toBe( before );
+			expect( pageWidths(), 'no page width changed' ).toBe( widths );
 		} finally {
 			await context.close();
 		}

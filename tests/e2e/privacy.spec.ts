@@ -109,4 +109,52 @@ test.describe( 'Privacy: the whole flow stays on the site (P2)', () => {
 		console.table( outbound.map( ( r ) => ( { url: r.url, loopback: r.loopback, callers: r.callers.slice( 0, 3 ).join( ' < ' ) } ) ) );
 		expect( outbound, 'PHP HTTP requests during the flow' ).toEqual( [] );
 	} );
+
+	test( 'with tablet ticked, a Before, a check and Suggest pages ask only the site', async ( { page, baseURL } ) => {
+		const list = WATCHED.map( ( path ) => `"${ path }"` ).join( ',' );
+		wpCli( `eval 'delete_option( "perfvrt_settings" ); foreach ( ${ NS }\\Pages::all() as $p ) { ${ NS }\\Pages::remove( $p["id"] ); } foreach ( array( ${ list } ) as $path ) { ${ NS }\\Pages::add( home_url( $path ) ); }'` );
+		wpCli( 'eval \'wp_insert_post( array( "post_title" => "Privacy Suggested", "post_name" => "privacy-suggested", "post_type" => "page", "post_status" => "publish" ) );\'' );
+		setBreak( 'none' );
+		outboundRequests();
+
+		const host = new URL( baseURL ?? 'http://localhost' ).host;
+		const requests: string[] = [];
+		// Chromium reports /lab-away/'s redirect target as a request that is never sent; the test above checks that hop.
+		page.context().on( 'request', ( request ) => {
+			if ( ! isHop( request ) ) {
+				requests.push( request.url() );
+			}
+		} );
+
+		try {
+			await page.goto( OUR_SCREEN as string );
+			await page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ).check();
+			await expect( page.getByRole( 'checkbox', { name: 'Tablet, 768 pixels' } ) ).toBeChecked();
+			await page.getByRole( 'button', { name: 'Take the Before' } ).click();
+			await expect( page.locator( '.perfvrt-pages tbody tr', { hasText: 'lab-break' } ).getByText( /Before taken/ ) ).toBeVisible( { timeout: 90_000 } );
+			await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toHaveCount( 0, { timeout: 90_000 } );
+			await page.getByRole( 'button', { name: 'Check now' } ).click();
+			await expect( page.getByRole( 'heading', { name: 'Checking…' } ) ).toHaveCount( 0, { timeout: 90_000 } );
+
+			await page.goto( `${ OUR_SCREEN as string }&tab=pages` );
+			await page.getByRole( 'button', { name: 'Suggest pages' } ).click();
+			const suggested = page.locator( '#perfvrt-suggestions li' );
+			await expect( suggested.first() ).toBeVisible();
+			const addresses = await suggested.locator( 'code' ).allTextContents();
+			expect( addresses.length, 'the list names addresses' ).toBeGreaterThan( 0 );
+
+			const sent = requests.filter( ( url ) => /^https?:$/.test( new URL( url ).protocol ) );
+			expect( sent.length, 'the flow made requests' ).toBeGreaterThan( 0 );
+			expect( sent.filter( ( url ) => new URL( url ).host !== host ), 'requests to another host' ).toEqual( [] );
+			for ( const address of addresses ) {
+				const path = new URL( address.trim(), `http://${ host }` ).pathname;
+				if ( path !== '/' ) {
+					expect( sent.filter( ( url ) => new URL( url ).pathname === path ), `a request for the suggested address ${ address }` ).toEqual( [] );
+				}
+			}
+			expect( outboundRequests(), 'PHP HTTP requests during the flow' ).toEqual( [] );
+		} finally {
+			wpCli( 'eval \'foreach ( get_posts( array( "post_type" => "page", "name" => "privacy-suggested", "numberposts" => -1 ) ) as $p ) { wp_delete_post( $p->ID, true ); }\'' );
+		}
+	} );
 } );
