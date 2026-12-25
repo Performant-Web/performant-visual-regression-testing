@@ -107,6 +107,7 @@ class RestTest extends WP_UnitTestCase {
 		return array(
 			array( 'GET', '/pages', array() ),
 			array( 'GET', '/results', array() ),
+			array( 'GET', '/suggestions', array() ),
 			array( 'GET', '/results/1/desktop', array() ),
 			array( 'POST', '/pages', array( 'url' => '/x/' ) ),
 			array( 'DELETE', '/pages/1', array() ),
@@ -401,5 +402,19 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 403, $this->call( 'POST', '/pages/1/widths', array( 'widths' => null ) )->get_status() );
 		wp_set_current_user( 0 );
 		$this->assertSame( 401, $this->call( 'POST', '/pages/1/widths', array( 'widths' => null ) )->get_status() );
+	}
+
+	public function test_suggestions_route(): void {
+		$res = $this->call( 'GET', '/suggestions' );
+		$this->assertSame( 200, $res->get_status() );
+		$this->assertSame( array( 'suggestions', 'at_cap' ), array_keys( $res->get_data() ) );
+		$this->assertFalse( $res->get_data()['at_cap'] );
+		for ( $i = 0; $i < 9; $i++ ) {
+			Pages::add( home_url( "/cap$i/" ) );
+		}
+		$this->assertTrue( $this->call( 'GET', '/suggestions' )->get_data()['at_cap'] );
+		Runs::start( 'before', null, $this->admin );
+		$this->assertSame( 200, $this->call( 'GET', '/suggestions' )->get_status() );
+		Runs::cancel();
 	}
 }
