@@ -7,3 +7,5 @@
 .perfvrt-screen .perfvrt-map { background: #fff; border: 1px solid #c3c4c7; }
 /* #131: a table wider than a phone-width window scrolls inside its own box, so the page does not scroll sideways. */
 .perfvrt-screen .perfvrt-table { max-width: 100%; overflow-x: auto; }
+/* #141: positioned, so the hidden link names (position: absolute) are clipped by this box. Unpositioned they sit past its edge and widen the page. */
+.perfvrt-screen .perfvrt-table { position: relative; }

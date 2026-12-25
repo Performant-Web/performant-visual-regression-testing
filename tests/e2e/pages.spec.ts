@@ -1,8 +1,16 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { OUR_SCREEN } from './utils/main-flow';
+import { wpCli } from './utils/debug-log';
+
+const NS = '\\Performant\\VisualRegression';
 
 // F1's main flow on the Pages tab.
 test.describe( 'Pages tab', () => {
+	// Earlier specs leave their lab pages watched (no-email, a11y): start from the home page alone, as a fresh install does.
+	test.beforeAll( () => {
+		wpCli( `eval 'foreach ( ${ NS }\\Pages::all() as $p ) { ${ NS }\\Pages::remove( $p["id"] ); } ${ NS }\\Pages::add( home_url( "/" ) );'` );
+	} );
+
 	test( 'adds, refuses and removes addresses', async ( { page } ) => {
 		const consoleErrors: string[] = [];
 		page.on( 'console', ( message ) => {
@@ -12,7 +20,8 @@ test.describe( 'Pages tab', () => {
 		} );
 		page.on( 'dialog', ( dialog ) => dialog.accept() );
 
-		await page.goto( OUR_SCREEN as string );
+		// Ask for the tab: with a check on file the screen opens on Results (#120's no-email spec leaves one).
+		await page.goto( `${ OUR_SCREEN as string }&tab=pages` );
 		const home = ( await page.locator( '.perfvrt-pages tbody tr a' ).first().getAttribute( 'href' ) ) as string;
 		await expect( page.locator( '.perfvrt-pages tbody tr' ) ).toHaveCount( 1 );
 
