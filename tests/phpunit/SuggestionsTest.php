@@ -215,7 +215,7 @@ class SuggestionsTest extends WP_UnitTestCase {
 		);
 		$before = $wpdb->num_queries;
 		Suggestions::all();
-		$this->assertLessThanOrEqual( 7, $wpdb->num_queries - $before, implode( ' | ', array_map( static fn( $q ) => substr( preg_replace( '/\s+/', ' ', $q ), 0, 150 ), $seen ) ) );
+		$this->assertLessThanOrEqual( 6, $wpdb->num_queries - $before, implode( ' | ', array_map( static fn( $q ) => substr( preg_replace( '/\s+/', ' ', $q ), 0, 150 ), $seen ) ) );
 		$this->assertLessThanOrEqual( 20, $read );
 	}
 
