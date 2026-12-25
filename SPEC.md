@@ -7,7 +7,7 @@
 | Slug | `performant-visual-regression-testing` (free on WordPress.org when checked 2026-12-06; recheck before submission) |
 | Status | draft |
 | Category | site-health-performance |
-| Last updated | 2026-12-19 |
+| Last updated | 2026-12-25 (v0.2 added) |
 | Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`) |
 | Research | factory `research/performant-visual-regression-testing.md` (2026-12-06), extended in §3, §4 and §16 on 2026-12-19 |
 | Taste and defaults | factory [`design-guidance.md`](https://github.com/Performant-Web/factory/blob/main/design-guidance.md) |
@@ -80,6 +80,8 @@ We do not try to match the screenshot services on pictures or on unattended runs
 | *Paid:* tests after WordPress, plugin, theme and language updates | v0.1 when the owner presses Check after updating: the result lists what was updated since the Before | F5, F6 |
 | *Paid:* trigger tests from PHP or WP-CLI | not doing: a check needs the owner's browser; WP-CLI lists pages and results | F7 |
 | *Paid:* webhook; notification recipients; 500 pages across domains | not doing | §7 |
+| *Not on their free version's list:* checking more screen sizes, or choosing sizes per page | **v0.2:** a tablet width beside the desktop and phone ones, and the widths each page is checked at | F8, F9 |
+| *Not on their free version's list:* choosing which pages to watch from the site's own content | **v0.2:** a list of suggested public pages that the owner adds with one press each | F10 |
 
 Two things from the other plugins' pages are also in v0.1, because the threads in §3 ask for them: a phone width beside the desktop one (P7), and new script errors and files that fail to load listed with the differences (F5).
 
@@ -129,6 +131,15 @@ The plugin does the whole "did my update change anything?" job for one site, and
 - **A history of checks.** Only the Before and the last check are kept; added later if support threads ask.
 - **More widths, tablet sizes, per-page settings:** later, from support requests. The two widths can be changed with a filter.
 - **Suggesting pages to watch:** later. The owner pastes addresses.
+
+**v0.2 scope.** Mike decided on 2026-12-25 that the **later** items above become the next version now, without waiting for the first release. The v0.1 lines above are unchanged. v0.2 takes the later items that need no outside connection, no new dependency and no new personal data:
+
+| Capability | In v0.2 |
+| --- | --- |
+| A tablet width (768 pixels), off until the owner ticks it (the "more widths" line above) | **v0.2**, F8 |
+| The widths each page is checked at, chosen per page (the "per-page settings" line above) | **v0.2**, F9 |
+| Suggested pages to watch, read from the site's own content (the "suggesting pages" line above) | **v0.2**, F10 |
+| A history of checks (the "history" line above) | not in v0.2: it stores more data and changes the table's keys, which Mike decides first |
 
 ## 8. User flows and acceptance criteria
 
@@ -371,6 +382,48 @@ WP-CLI (a person at the shell counts as the owner). There is no command that run
 - [ ] Given `wp performant-vrt pages add https://other.test/`, then the message is F1's and the exit code is 2.
 - [ ] Given the screen on a fresh install, then it has the layout-check sentence, the grey "No Before yet" header and one watched page.
 
+### v0.2 features (F8 to F10)
+
+Added 2026-12-25 from the **later** items of §7. v0.2 is done when every box below is ticked and every v0.1 box still is. Nothing above this heading changed. Every F8 to F10 route and action uses the same capability, nonce and busy rules as v0.1 (§9). Nothing here runs by itself (Must never 6), sends anything off the site (Must never 1) or changes anything on a page (Must never 3). All three work in the same two-pass and one-frame loop as F3 to F5: nothing about a capture, the comparison or a result changes except which widths take part.
+
+**Words used in v0.2.** The *widths in use for a page* are its own list when it has one (F9), otherwise the site's widths (F7's two boxes, now three). Where v0.1 says "a width in use" or "the widths in use", it means this, so a hidden row (a width not in use for its page) is left out of every list, count, "a Before exists" and Accept exactly as F7 says, and returns when the width is used again.
+
+**F8 A tablet width.** Code: `Widths` (new, §9), `Admin\Screen`, `Rest`, the runner. `tablet` is a third width, 768 pixels wide and 800 high (the filter `perfvrt_widths` gains the key `tablet`, 320 to 2,000, like the other two). It is **off** on every site until the owner ticks "Tablet, 768 pixels" in the foot of the screen, beside the two v0.1 boxes; "at least one stays ticked" still holds. Nothing is read, written or converted when the plugin is updated: a `perfvrt_settings` option without a `tablet` entry means it is off, so a v0.1 site behaves as before. Switching it on adds a row per watched page and width when the next Before and check run; until the Before is taken for it, its rows are `no_before` ("Take the Before for this page first."), as for a page added late. Switching it off hides its rows and keeps them (F7). All the words, tables and numbers of F3 to F7 apply with `tablet` as a third value of `width`.
+- Empty state: no tablet rows exist until a run has captured them; the Results tab shows "Not checked yet" for a tablet row with no `check` row.
+- Error state: a value outside 320 to 2,000 from the filter is replaced by 768 for that key; `POST /settings` with `widths` naming an unknown width answers 400 `perfvrt_bad_width` with the field.
+- Permission state: `POST /settings` answers 403 or 401 as in F7; while a run is active it answers 409 `perfvrt_busy`.
+- [ ] Given a site that ran v0.1, when the plugin is updated, then the screen has the tablet box unticked and the next runs make exactly the frame loads they made before.
+- [ ] Given the tablet box is ticked and `/lab-tablet/` is watched, when the Before is taken, then 3 `before` rows exist for it, and its `docW` is 1280, 768 and 390; its `nav.bar` part exists at desktop only, and its menu button part at tablet and phone.
+- [ ] Given the Before is taken with tablet on, when tablet is switched off and a check runs, then one frame load per page and width in use is made (2 per page, not 3), the tablet rows are unchanged and hidden, and when tablet is switched on again they are shown with their old results.
+- [ ] Given every box would be unticked, then the last ticked box cannot be unticked.
+- [ ] Given `perfvrt_widths` returns 100 for `tablet`, then the capture is made at 768.
+- [ ] Given a page whose tablet Before has not been taken, when "Check now" runs with tablet on, then its tablet result is `no_before` and its other results are compared normally.
+
+**F9 Widths for one page.** Code: `Widths`, `Pages`, the Pages tab of `Admin\Screen`, `Rest`. Each row of the Pages tab gets "Widths: Same as the site" (the default) and a "Change" control with one ticked box per width (all three offered, whatever the site's boxes say; at least one stays ticked) and "Use the site's widths". A page's list is stored as a `widths` entry in its record in `perfvrt_pages`; a record without it uses the site's widths, so nothing is converted. Choosing a list that equals the site's own widths removes the entry. The effects are those of F7's hidden rows: a width not in use for a page is left out of its runs, lists, counts and Accept, its rows are kept, and "Take Before" on the row and "Take the Before" make rows only for the widths in use for that page. A run's items, and the runner's frame loads, follow each page's own widths. The Pages tab shows a page's widths in use beside its Before date.
+- Empty state: a page without its own list says "Same as the site".
+- Error state: an empty list or an unknown width answers 400 `perfvrt_bad_width`; an unknown page 404 `perfvrt_no_page`.
+- Permission state: 403 or 401 as in F7; while a run is active 409 `perfvrt_busy`.
+- [ ] Given `/lab-stable/` is set to "Phone" only and `/lab-shaky/` uses the site's widths (desktop and phone), when the Before is taken, then 2 pre-checks and exactly 6 frame loads are made (2 for `/lab-stable/`, 4 for `/lab-shaky/`) and `wp performant-vrt pages list` shows `phone` and `desktop,phone`.
+- [ ] Given that, when "Use the site's widths" is pressed on `/lab-stable/`, then its desktop row is `no_before` until the next Before run, and its phone row is unchanged.
+- [ ] Given the page's list is set to the site's own widths, then its record has no `widths` entry.
+- [ ] Given a page set to "Tablet" only while the site's tablet box is unticked, then it is captured at tablet width and the other pages are not.
+- [ ] Given a run is active, when a width is changed for a page, then the answer is 409 `perfvrt_busy`.
+- [ ] Given a page is removed, then its list goes with it and no row of the table has its id (as F1).
+- [ ] Given `wp performant-vrt pages list`, then it has a new last column `widths` (`site` or a comma list); the v0.1 columns and their order are unchanged. Given `wp performant-vrt pages widths <id> <list|site>`, then it applies F9's rules, with exit code 2 for an unknown id or width.
+
+**F10 Suggested pages.** Code: `Suggestions` (new, §9), the Pages tab of `Admin\Screen`, `Rest`. A button "Suggest pages" under the "Page address" field. Pressed, it asks `GET /suggestions`, which reads the site's own content (no request is made to any address, Must never 1) and returns up to 10 public addresses that are not watched yet, each with its title, in this order: the posts page (when the site has one), the pages in the first navigation menu that has items, then published pages by last modified (newest first), then published posts by date (newest first). Only content that visitors can read is offered: status `publish`, no password, and a post type that is publicly viewable. Nothing is added by the button: the owner presses "Add" on a line, which is F1's add with F1's checks and messages,; pages are added one at a time. A suggestion is never stored; the list is worked out when the button is pressed, and nothing is read on a page load.
+- Empty state: "Nothing to suggest: every public page of this site that we found is already watched." The same line is shown when the site has no public pages.
+- Error state: when the 10-page cap is reached the Add buttons are disabled and the line says F1's cap message; a failed request shows "Suggestions could not be loaded: <error>." with Retry.
+- Permission state: 403 or 401 as in F7. The route only reads, so it answers during an active run; "Add" answers 409 `perfvrt_busy` then, as F1.
+- Out of scope: reading page builders' own data, suggesting by traffic or by search results, and anything that needs a request to another site.
+- [ ] Given a lab site with a published page, a draft, a password-protected page and a private post, when "Suggest pages" is pressed, then only the published page is listed.
+- [ ] Given the home page is watched, then it is not listed; given a listed page is added, then it leaves the list and is watched.
+- [ ] Given 10 pages are watched, then the cap line is shown and every Add is disabled.
+- [ ] Given 40 public pages, then 10 lines are shown in the order above.
+- [ ] Given the button is not pressed, then the Pages tab makes none of the suggestion queries and no suggestion route request (§10).
+- [ ] Given a subscriber, then `GET /suggestions` answers 403.
+- [ ] Given the request log of a suggestion run, then it holds no request for any address.
+
 ## 9. Design
 
 - **Components** (19, one job each; CORE excluded): `Lifecycle` (activation, the table, migrations, uninstall, multisite), `Pages` (the watched pages and their ignore lists), `CaptureMode` (check mode on a capture request, F2), `Runs` (the active run: start, expiry, finish, cancel), `CaptureSchema` (checks a posted capture and refuses one outside the limits), `CaptureStore` (the table: staged rows, commit, delete), `Versions` (the version snapshot and the list of what changed between two), `Comparer` (two captures to differences and a result; no database access), `Stability` (two passes to the list of parts that change by themselves), `Results` (reading the last check, comparing again, Accept), `Rest` (the routes), `Admin\Screen` (the shell and the Pages tab), `Admin\ResultsTab` (the Results tab and later the view of one result), `Status` (header, Site Health, diagnostics content), `Cli`, `assets/runner.js` (the run loop), `assets/frame.js` (pre-check, frame load and settling for one item), `assets/collector.js` (a document to a capture; no network), `assets/map.js` (the layout map), `assets/capture-head.js` (the source of the inline script `CaptureMode` prints).
@@ -435,6 +488,26 @@ While a run is active, every route that changes something other than the run its
 | `src/Cli.php` | F7 | shell user |
 | `src/Lifecycle.php` | §14 | administrator, network administrator |
 
+**v0.2 additions to §9** (nothing above changed).
+- **Components** (2 new; 21 in all, CORE excluded): `Widths` (the widths in use for a site and for a page, and their pixel sizes with the filter applied; no database access beyond reading the two options it is given) and `Suggestions` (the list of public addresses worth watching, read from the site's own content). `Runs`, `Rest`, `Pages`, `Admin\Screen`, `Status`, `Cli` and `assets/runner.js` use `Widths` where they read "the widths"; none of them gains a job.
+- **Data.** No new option, table or column. `perfvrt_settings` may hold `tablet` beside the two widths (absent means off); a record in `perfvrt_pages` may hold `widths` (absent means the site's widths); the table's `width` column already holds up to 10 characters (`tablet` is 6). No migration: `perfvrt_db_version` is unchanged, and an update from v0.1 changes nothing stored. Uninstall is unchanged: the same options and the table are removed (or kept) as before.
+- **Caps with three widths.** At most 12 rows per watched page (3 widths × 4 kinds), so 120 rows at the default 10 pages; at most 90 rows hold a `data` value at once (60 committed and 30 staged by the one active run), so the worst case at the default cap is about 47 MB, and the lab's pages use under 100 KB each. With two widths the v0.1 numbers still hold.
+- **REST**, added to the table above:
+
+| Method and path | Does | Refuses with |
+| --- | --- | --- |
+| `POST /pages/<id>/widths` (`widths`: a list, or `null` for the site's) | sets a page's widths (F9) | 404 `perfvrt_no_page`; 400 `perfvrt_bad_width`; 409 `perfvrt_busy` |
+| `GET /suggestions` | up to 10 suggested addresses with titles (F10) | — |
+
+`POST /settings` also takes `tablet` (F8). `POST /runs` builds its items from each page's widths in use, and `GET /results` and the lists use the same rule.
+- **Hooks.** The filter `perfvrt_widths` gains the key `tablet`. New filter `perfvrt_suggestions( array $suggestions )`: the list `Suggestions` returns before it is shown, each `{ url, title }`, at most 10 kept.
+- **Component → flows map**, added:
+
+| Component (path) | Flows | Roles |
+| --- | --- | --- |
+| `src/Widths.php` | F8, F9 (and F3 to F7 where they read the widths) | administrator |
+| `src/Suggestions.php` | F10 | administrator |
+
 ## 10. Performance budget
 
 | Context | Budget | How measured |
@@ -449,6 +522,17 @@ While a run is active, every route that changes something other than the run its
 | Stored data | at most 80 rows and 524,288 bytes per capture (§9) | `CaptureStoreTest` |
 | Autoloaded options | under 100 bytes (the schema version only) | autoload test (STANDARDS §4.3) |
 | Background work | none: no scheduled event is registered | the org pain suite's cron snapshot |
+
+**v0.2 budget lines** (the v0.1 lines above still hold):
+
+| Context | Budget | How measured |
+| --- | --- | --- |
+| Front-end page (active vs inactive) | unchanged: +0 queries, no markup of ours; `Widths` and `Suggestions` are not loaded there | the org pain suite's front-end check |
+| A run's load on the site, tablet on | per watched page, 1 pre-check, then per width 2 frame loads for a Before or 1 for a check. At 10 pages and 3 widths: 70 page requests for a Before, 40 for a check | the lab's request log |
+| `GET /suggestions` | 6 queries of ours or fewer; reads at most 20 posts; under 300 ms at 10,000 published posts (nightly) | PHPUnit and the perf mu-plugin |
+| Our screen with suggestions | 0 added queries on a normal load: nothing is suggested until the button is pressed | `ScreenQueryTest` |
+| Saving one capture, `finish`, `accept`, ignoring | unchanged per request; `finish` and `accept` still 12 queries plus 4 per watched page | the same tests, run with three widths |
+| Scripts and styles | the 15 KB and 3 KB limits still hold with the v0.2 code | the build's size check |
 
 ## 11. Compatibility
 
@@ -502,6 +586,21 @@ The lab also has: a clock the tests can move (run expiry); a lab plugin whose ve
 
 Edge cases to test, each with its expected result: a page whose `body` has no recorded part (state `ok`, 0 parts, compares as `same`); a watched page deleted between Before and check (`http_error`, status 404); a watched page that now redirects to the login screen (`redirected`, and no request for the login screen is made); a part whose id holds digits (the id is left out of its key, the classes are used); two sibling parts with the same step (keys end `[1]` and `[2]`); a key longer than 300 characters (its last 300 are kept; a clash gets `~2`, making 302 characters, which the schema accepts); a right-to-left page with negative `x` values (stored and compared as they are); a new `div` without id or class inserted before sibling `div`s without id or class (the later siblings' keys shift by one, so they are compared with their neighbours and listed as changed: a known limit of naming parts by position, named in the readme); a capture string of exactly 524,288 UTF-8 bytes (stored) and one of 524,289 posted directly (413; the collector itself never sends one, because it drops parts until the string fits); a site in a subfolder (`https://example.test/blog/`: `/about/` is watched as `https://example.test/blog/about/`; `https://example.test/other/` is accepted and reports `not_marked`); dashboard on `https` and home on `http` (`off_site`, no request); front pages that send `X-Frame-Options: SAMEORIGIN` (captured normally); two widths where one is switched off (runs make half the frame loads; the hidden rows return when it is switched on again); a Before run for one page while other pages have results (their rows are untouched); a plugin deactivated between Before and check (listed as "switched off").
 
+**v0.2 tests.** Lab additions: `/lab-tablet/` (a navigation bar shown from 900 pixels up, and a menu button shown below 900, so desktop has the bar, and tablet and phone have the button; 12 or more parts; otherwise like `/lab-stable/`), and a lab content set for `Suggestions`: one published page in the first menu, one published page not in it, one draft, one password-protected page, one private post, one published post.
+
+| Flow / rule | Test (type, file) | Passes when |
+| --- | --- | --- |
+| F8 | PHPUnit `WidthsTest`, `SettingsTest`; Playwright `widths.spec` | every F8 criterion; a v0.1 `perfvrt_settings` gives the v0.1 widths; the filter's out-of-range value is replaced |
+| F9 | PHPUnit `WidthsTest`, `PagesTest`, `CliTest`; Playwright `widths.spec` | every F9 criterion; no stored `widths` entry equals the site's widths; the busy and 404 answers |
+| F10 | PHPUnit `SuggestionsTest`, `RestTest`; Playwright `suggestions.spec`, `permissions.spec` | every F10 criterion; only published, unprotected, publicly viewable content is listed; order and cap |
+| Must never 1 | Playwright `privacy.spec`, extended | with tablet on and after "Suggest pages", the request log holds no request to any host but the site's, and no request for a suggested address |
+| Must never 5 | PHPUnit `CaptureStoreTest`, `PagesTest`, extended | with three widths, the 13th row of one page, the 91st row with data, and the 11th suggestion cannot exist |
+| Must never 6 | `fresh-install.spec`, extended | updating from v0.1 and ticking tablet write no capture and schedule nothing |
+| Upgrade | the upgrade suite (CORE C12) | a site with v0.1 options and rows, updated, has every row and option byte for byte the same, and its first Before and check run as before |
+| a11y | `a11y.spec`, extended | no serious or critical axe-core finding with the tablet box, a page's width control and the suggestion list shown |
+
+Edge cases to test: a page set to a width list while the site's box for that width is off (captured at it; the site's box does not hide it); the last ticked site width unticked while a page has its own list (refused: the site keeps one); tablet switched on after a Before and a check exist (new rows `no_before`, the other rows untouched); a page's list changed after its Before (rows of the dropped width hidden, not deleted, and returning when the width is chosen again); a suggestion whose address is already watched with a different trailing slash (treated as watched by F1's duplicate check, so not offered); a site with no public pages (the empty line); a site whose home page is the only public page and is watched (the empty line); a suggestion whose permalink is off the site's origin (left out, never offered).
+
 ## 13. Privacy, security and outside connections
 
 - **External requests: none.** The plugin's PHP never makes an HTTP request, not even to the site itself. The readme's "External services" section says "None."
@@ -513,6 +612,8 @@ Edge cases to test, each with its expected result: a page whose `body` has no re
   - Watched addresses must be on the site's own origin and outside the admin, login and REST paths; the browser, not the server, requests them, so there is no server-side request to forge.
   - The frame is sandboxed without forms, pop-ups, dialogs or top navigation (F3). This guards against a page's ordinary scripts; it is not a boundary against the site's own code, which the dashboard already trusts.
 
+**v0.2 additions to §13.** Still no outside request: `Suggestions` reads this site's own database and returns titles and addresses of content that any visitor can read. Nothing it returns is stored. No personal data is added (page titles of public content, shown to the administrator who pressed the button). Changing widths adds no data beyond a width name in an option and a table value.
+
 ## 14. Install, upgrade, deactivate, uninstall
 
 - **Activate:** creates and verifies the table, sets `perfvrt_db_version`, adds the home page as the first watched page if no pages option exists. Makes no request, schedules nothing and shows no notice.
@@ -520,6 +621,8 @@ Edge cases to test, each with its expected result: a page whose `body` has no re
 - **Deactivate:** cancels an active run (its staged rows are discarded, as for any unfinished run) and keeps everything else. There is no scheduled work to stop.
 - **Uninstall:** drops the table and deletes every option and the event log. With "Keep data" ticked, the rows of §9 marked "unless Keep data" stay.
 - **Multisite:** as §11; uninstall walks the sites 100 at a time.
+
+**v0.2 additions to §14.** *Upgrade:* v0.2 adds no migration and does not change `perfvrt_db_version`: every new stored key means the v0.1 behaviour when it is absent. *Uninstall:* the same options and the table; `tablet` and `widths` live inside options that are already removed. *Deactivate:* unchanged.
 
 ## 15. Open questions
 
@@ -532,6 +635,9 @@ Each is the developer's to settle in the milestone named, with the lab, and each
 4. **That a `fetch` with `redirect: 'manual'` makes no request for the redirect's target** (milestone 1). The documentation read says such a response has type `opaqueredirect` with no status or headers; it does not say in so many words that the target is never requested. *The developer confirms it in the three engines with `/lab-away/` and `/lab-moved/` and the request log. Fallback: in an engine where the target is requested, the pre-check uses `redirect: 'error'` there, and a redirect is stored as `unreachable`, whose fix text then adds "or the address redirects".*
 5. **Whether WordPress's own canonical redirect leaves a capture address alone** (milestone 1): an added query parameter must not by itself cause a redirect for any address shape (home page, post, page, archive, a paged archive). *The developer tests each shape in the lab. Fallback: on a capture request `CaptureMode` returns `false` from the `redirect_canonical` filter when the address without the parameter would not have redirected.* **Settled (PHPUnit `CaptureModeTest`): none of the five shapes redirects because of the parameter, so the fallback is not shipped.**
 6. **The starting numbers** (milestone 2): the 2-pixel tolerance, the 60-character text piece, the "more than half" warning and the 10-second image wait are design values, not measurements. *The developer checks the lab set and the three real pages of §11 five times each, with nothing changed between the Before and the checks, and keeps the values if every result is `same`; otherwise changes the value in the PR and says why.* **Settled for the lab set (before-check.spec, "five checks in a row with nothing changed are all same"): the four values are kept.** Five checks of `/lab-stable/`, `/lab-shaky/` and `/lab-break/` with nothing changed each gave `same` 0 on all six rows. The values are kept for the lab set. The three real pages of §11 are checked by `conflict.spec.ts` (Before and five checks, each `same` or `text_only`) on the block-theme page only; the classic-theme and Elementor pages are still to be checked (factory#292, #80).
+
+7. **Whether 768 pixels is the right tablet width** (v0.2, F8). The number is a design value, not a measurement. *The developer takes a Before and five checks of the three real pages of §11 at tablet width and keeps 768 if every result is `same`; otherwise keeps the number and says in the PR which page layout broke. The filter changes it.*
+8. **Whether a block theme's navigation can be read for F10's second source** (v0.2). The first navigation menu's items are read from classic menus; a block theme keeps its navigation in another kind of content. *The developer checks the lab block theme. Fallback: the second source is skipped on a site where no classic menu has items, and suggestions come from the posts page, then recently modified pages, then posts.*
 
 ## 16. Sources
 
