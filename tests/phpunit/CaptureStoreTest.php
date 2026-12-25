@@ -127,10 +127,15 @@ class CaptureStoreTest extends WP_UnitTestCase {
 
 	public function test_rejects_bad_rows() {
 		$this->assertWPError( $this->put( 1, 'desktop', 'before' ) );
-		$this->assertWPError( $this->put( 1, 'tablet', 'before_new' ) );
+		$this->assertWPError( $this->put( 1, 'watch', 'before_new' ) );
 		$this->assertWPError( $this->put( 1, 'desktop', 'before_new', 'short' ) );
 		$this->assertWPError( $this->put( 1, 'desktop', 'before_new', self::RUN_A, array( 'state' => 'weird' ) ) );
 		$this->assertSame( 0, $this->count_rows() );
+	}
+
+	public function test_tablet_row_is_accepted() {
+		$this->assertNotWPError( $this->put( 1, 'tablet', 'before_new' ) );
+		$this->assertSame( 1, $this->count_rows() );
 	}
 
 	public function test_commit_replaces_only_its_slot() {

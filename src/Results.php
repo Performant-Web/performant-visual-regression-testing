@@ -364,12 +364,12 @@ final class Results {
 	}
 
 	/**
-	 * The widths in use, desktop then phone.
+	 * The widths in use, in Widths::ALL order.
 	 *
 	 * @return string[]
 	 */
 	public static function widths(): array {
-		return array_keys( Runs::widths() );
+		return Widths::site();
 	}
 
 	/**

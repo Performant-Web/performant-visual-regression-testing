@@ -18,7 +18,7 @@ final class CaptureStore {
 
 	public const MAX_BYTES = 524288;
 	public const STAGED    = array( 'before_new', 'check_new' );
-	public const WIDTHS    = array( 'desktop', 'phone' );
+	public const WIDTHS    = Widths::ALL;
 	public const STATES    = array( 'ok', 'off_site', 'unreachable', 'timeout', 'redirected', 'http_error', 'blocked', 'not_marked', 'rejected' );
 
 	private const LIST_COLUMNS = 'id, page_id, width, kind, run_id, taken, state, http_status, result, diff_count, parts, skipped';
