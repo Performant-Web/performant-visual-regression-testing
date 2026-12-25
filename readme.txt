@@ -23,7 +23,7 @@ An update to a plugin, a theme or WordPress can change how a page looks without 
 4. Read the list of what changed on each page, in plain words, beside a drawing of the page before and now, with the updates made in between: the plugins, theme and WordPress versions that changed.
 5. Ignore a part that changes for good reasons, or accept the check as the new Before.
 
-You can watch up to 10 pages of your site, the home page first. Each one is checked at a desktop width and at a phone width. Parts that change by themselves, such as a clock or a rotating banner, are found when the Before is taken and left out. New script errors and files that failed to load are listed with the differences.
+You can watch up to 10 pages of your site, the home page first. Each one is checked at a desktop width and at a phone width. A tablet width can be switched on at the foot of the screen, and a page can use its own widths. Parts that change by themselves, such as a clock or a rotating banner, are found when the Before is taken and left out. New script errors and files that failed to load are listed with the differences.
 
 No account, no key, no outside service. The plugin's own code makes no request to anywhere, and nothing leaves your site.
 
@@ -93,7 +93,7 @@ No command runs a check: a check needs a browser.
 * Filter `perfvrt_capability`: the capability needed to use the screen and its REST routes (default `manage_options`).
 * Filter `perfvrt_max_pages`: the most pages that can be watched (default 10).
 * Filter `perfvrt_tolerance`: how many pixels a position or size may move before it counts as a change (default 2).
-* Filter `perfvrt_widths`: the desktop and phone widths in pixels (keys `desktop` and `phone`; default 1280 and 390).
+* Filter `perfvrt_widths`: the desktop, tablet and phone widths in pixels (keys `desktop`, `tablet` and `phone`; default 1280, 768 and 390).
 * Filter `perfvrt_timeouts`: the seconds to wait for the first answer, the page load and the settling (keys `precheck`, `load`, `settle`; default 30, 30 and 10).
 * Action `perfvrt_check_finished`: runs when a check finishes, with the number of watched pages per result.
 

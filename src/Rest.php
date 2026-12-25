@@ -20,7 +20,6 @@ final class Rest {
 
 	public const NAMESPACE = 'performant-vrt/v1';
 
-
 	private const RUN = '(?P<run>[0-9a-f]{32})';
 
 	/**
