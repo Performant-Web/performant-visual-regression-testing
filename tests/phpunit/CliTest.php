@@ -88,8 +88,72 @@ class CliTest extends WP_UnitTestCase {
 		$cli->pages_add( home_url( '/about/' ) );
 		$result = $cli->pages_list();
 		$this->assertSame( 0, $result['code'] );
-		$this->assertSame( array( 'id', 'url', 'post_id', 'ignored', 'before_taken' ), array_keys( $result['rows'][0] ) );
+		$this->assertSame( array( 'id', 'url', 'post_id', 'ignored', 'before_taken', 'widths' ), array_keys( $result['rows'][0] ) );
 		$this->assertSame( array( 1, 2 ), array_column( $result['rows'], 'id' ) );
+	}
+
+	public function test_list_widths_column_is_site_or_the_pages_own_list(): void {
+		$cli = new Cli();
+		$cli->pages_add( home_url( '/about/' ) );
+		$this->assertSame( 0, $cli->pages_widths( '2', 'tablet,desktop' )['code'] );
+		$rows = $cli->pages_list()['rows'];
+		$this->assertSame( 'site', $rows[0]['widths'] );
+		$this->assertSame( 'desktop,tablet', $rows[1]['widths'] );
+	}
+
+	public function test_widths_sets_a_list(): void {
+		$cli = new Cli();
+		$cli->pages_add( home_url( '/about/' ) );
+		$result = $cli->pages_widths( '2', 'tablet' );
+		$this->assertSame( 0, $result['code'] );
+		$this->assertSame( array( 'Success: page 2 uses tablet.' ), $result['lines'] );
+		$this->assertSame( array( 'tablet' ), Pages::get( 2 )['widths'] );
+	}
+
+	public function test_widths_site_removes_the_entry(): void {
+		$cli = new Cli();
+		$cli->pages_add( home_url( '/about/' ) );
+		$cli->pages_widths( '2', 'tablet' );
+		$result = $cli->pages_widths( '2', 'site' );
+		$this->assertSame( 0, $result['code'] );
+		$this->assertSame( array( 'Success: page 2 uses site.' ), $result['lines'] );
+		$this->assertArrayNotHasKey( 'widths', Pages::get( 2 ) );
+	}
+
+	public function test_widths_unknown_id_exits_2(): void {
+		$result = ( new Cli() )->pages_widths( '999', 'phone' );
+		$this->assertSame( 2, $result['code'] );
+		$this->assertSame( array( 'That page is not watched.' ), $result['lines'] );
+	}
+
+	public function test_widths_unknown_name_exits_2_and_stores_nothing(): void {
+		$cli = new Cli();
+		$cli->pages_add( home_url( '/about/' ) );
+		foreach ( array( 'watch', 'desktop,watch' ) as $list ) {
+			$result = $cli->pages_widths( '2', $list );
+			$this->assertSame( 2, $result['code'] );
+			$this->assertSame( array( 'Unknown width: watch.' ), $result['lines'] );
+		}
+		$this->assertArrayNotHasKey( 'widths', Pages::get( 2 ) );
+	}
+
+	public function test_widths_empty_list_exits_2(): void {
+		$cli = new Cli();
+		$cli->pages_add( home_url( '/about/' ) );
+		$result = $cli->pages_widths( '2', ' , ' );
+		$this->assertSame( 2, $result['code'] );
+		$this->assertArrayNotHasKey( 'widths', Pages::get( 2 ) );
+	}
+
+	public function test_widths_during_a_run_exits_1(): void {
+		$cli = new Cli();
+		$cli->pages_add( home_url( '/about/' ) );
+		$user = self::factory()->user->create( array( 'display_name' => 'Sam' ) );
+		Runs::start( 'before', null, $user );
+		$result = $cli->pages_widths( '2', 'phone' );
+		$this->assertSame( 1, $result['code'] );
+		$this->assertStringContainsString( 'A run started by Sam at', $result['lines'][0] );
+		$this->assertArrayNotHasKey( 'widths', Pages::get( 2 ) );
 	}
 
 	public function test_list_with_no_pages(): void {

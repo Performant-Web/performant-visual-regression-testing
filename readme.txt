@@ -80,9 +80,10 @@ No. A check needs a browser, and the only one this plugin uses is yours. WordPre
 
 == WP-CLI ==
 
-* `wp performant-vrt pages list [--format=table|json|csv]` lists the watched pages.
+* `wp performant-vrt pages list [--format=table|json|csv]` lists the watched pages, with each page's widths (`site` or a list such as `desktop,phone`) as the last column.
 * `wp performant-vrt pages add <url>` watches a page of this site.
 * `wp performant-vrt pages remove <id>` stops watching a page.
+* `wp performant-vrt pages widths <id> <list|site>` sets the widths a page is checked at: a comma list of `desktop`, `tablet` and `phone`, or `site` for the site's widths.
 * `wp performant-vrt results [--format=table|json|csv]` lists the last check's result for each page and width.
 * `wp performant-vrt status` shows the status line of the plugin's screen.
 
@@ -110,6 +111,7 @@ During a check, your own browser loads your site's own pages, as a logged-out vi
 * Fix: during a run the Cancel button is above the page frame, so it is on the first screen at a desktop size.
 * Fix: at a phone width the Results and Pages tables scroll inside their own box instead of making the whole screen scroll sideways.
 * Fix: "1 part" and "the page" instead of "1 parts" and "All 1 pages" in the results.
+* New: `wp performant-vrt pages widths <id> <list|site>` sets a page's widths, and `pages list` shows them in a `widths` column.
 
 = 0.1.0 =
 * First release.

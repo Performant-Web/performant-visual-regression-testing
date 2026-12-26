@@ -403,7 +403,7 @@ Added 2026-12-25 from the **later** items of §7. v0.2 is done when every box be
 - Empty state: a page without its own list says "Same as the site".
 - Error state: an empty list or an unknown width answers 400 `perfvrt_bad_width`; an unknown page 404 `perfvrt_no_page`.
 - Permission state: 403 or 401 as in F7; while a run is active 409 `perfvrt_busy`.
-- [ ] Given `/lab-stable/` is set to "Phone" only and `/lab-shaky/` uses the site's widths (desktop and phone), when the Before is taken, then 2 pre-checks and exactly 6 frame loads are made (2 for `/lab-stable/`, 4 for `/lab-shaky/`) and `wp performant-vrt pages list` shows `phone` and `desktop,phone`.
+- [ ] Given `/lab-stable/` is set to "Phone" only and `/lab-shaky/` uses the site's widths (desktop and phone), when the Before is taken, then 2 pre-checks and exactly 6 frame loads are made (2 for `/lab-stable/`, 4 for `/lab-shaky/`) and `wp performant-vrt pages list` shows `phone` and `site`.
 - [ ] Given that, when "Use the site's widths" is pressed on `/lab-stable/`, then its desktop row is `no_before` until the next Before run, and its phone row is unchanged.
 - [ ] Given the page's list is set to the site's own widths, then its record has no `widths` entry.
 - [ ] Given a page set to "Tablet" only while the site's tablet box is unticked, then it is captured at tablet width and the other pages are not.
