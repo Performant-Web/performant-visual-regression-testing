@@ -8,7 +8,7 @@ import { setPluginStatus } from '../utils/main-flow';
 // refusals: anonymous, a subscriber with their own valid nonce, and the administrator with a missing
 // or wrong one. tests/e2e/fixtures/security-probe.php lists our hooks and routes, and gives a user's
 // own nonce for an action (`nonce_for`).
-// Routes since #35 (pages, runs), #55 (runs), #61 to #66 (results, ignores, accept) and #67 (settings).
+// Routes since #35 (pages, runs), #55 (runs), #61 to #66 (results, ignores, accept) and #67 (settings), #159 (a page's widths) and #161 (suggestions).
 // Refusals of each are in tests/phpunit/RestTest.php.
 const REST: string[] = [
 	'/performant-vrt/v1',
@@ -16,7 +16,9 @@ const REST: string[] = [
 	'/performant-vrt/v1/results/(?P<page>\\d+)/(?P<width>[a-z]+)',
 	'/performant-vrt/v1/results/accept',
 	'/performant-vrt/v1/pages',
+	'/performant-vrt/v1/suggestions',
 	'/performant-vrt/v1/pages/(?P<id>\\d+)',
+	'/performant-vrt/v1/pages/(?P<id>\\d+)/widths',
 	'/performant-vrt/v1/pages/(?P<id>\\d+)/ignores',
 	'/performant-vrt/v1/settings',
 	'/performant-vrt/v1/runs',

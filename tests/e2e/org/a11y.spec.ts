@@ -72,11 +72,11 @@ test.describe( 'Org pain suite: accessibility', () => {
 
 	test.beforeEach( () => {
 		lab( 'on' );
-		wpCli( 'eval \'delete_option( "perfvrt_run" );\'' );
+		wpCli( 'eval \'delete_option( "perfvrt_run" ); delete_option( "perfvrt_settings" );\'' );
 	} );
 
 	test.afterEach( () => {
-		wpCli( 'eval \'delete_option( "perfvrt_run" );\'' );
+		wpCli( 'eval \'delete_option( "perfvrt_run" ); delete_option( "perfvrt_settings" );\'' );
 		lab( 'off' );
 	} );
 

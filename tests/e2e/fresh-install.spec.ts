@@ -22,6 +22,7 @@ test.describe( 'Fresh install: nothing is captured or scheduled', () => {
 		outboundLogger( 'off' );
 		// The lab plugin goes back to 1.0.0 and then the lab's own teardown removes it.
 		setLabPluginVersion( '1.0.0' );
+		wpCli( 'eval \'delete_option( "perfvrt_settings" );\'' );
 		lab( 'off' );
 		await setPluginStatus( requestUtils, 'active' );
 	} );
