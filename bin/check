@@ -299,6 +299,13 @@ check_e2e() {
 # load makes no more queries with the plugin active than without it. Measured
 # with `wp profile stage` (all stages' queries), twice each way after a warm-up
 # load, taking the lower count. Our plugin is re-activated however it ends.
+#
+# Action Scheduler deletes its migration-status option when a plugin is
+# deactivated, and the next load then schedules a migration (about 8 queries)
+# on whichever side is measured. So each side first marks the migration
+# complete and runs the due cron events, and the option is put back on exit
+# (performant-document-library#208). The measured rows and a hook profile per
+# side go to budget.log.
 check_budget() {
 	local line
 	# shellcheck disable=SC2016 # expands inside the stack
@@ -309,15 +316,24 @@ check_budget() {
 	# shellcheck disable=SC2016 # expands inside the stack
 	step budget budget.log 'set -e
 		w() { runuser -u www-data -- wp "$@"; }
+		opt=action_scheduler_migration_status
 		net=""; [ "$(w eval "echo is_multisite() ? 1 : 0;")" = 1 ] && net=--network
-		queries() { w profile stage --fields=stage,query_count --format=csv | awk -F, "NR > 1 { s += \$2 } END { print s + 0 }"; }
-		lower() { a=$(queries); b=$(queries); [ "$a" -le "$b" ] && echo "$a" || echo "$b"; }
-		trap "w plugin activate performant-visual-regression-testing $net --quiet" EXIT
-		queries >/dev/null
+		if w option get $opt >/dev/null 2>&1; then was=1; prev="$(w option get $opt)"; else was=0; fi
+		restore() { if [ "$was" = 1 ]; then w option update $opt "$prev" >/dev/null; else w option delete $opt >/dev/null 2>&1 || true; fi; }
+		trap "w plugin activate performant-visual-regression-testing $net --quiet; restore" EXIT
+		settle() { w option update $opt complete >/dev/null; w cron event run --due-now >/dev/null; }
+		rows() { w profile stage --fields=stage,query_count --format=csv; }
+		measure() { r="$(rows)"; printf "%s\n" "$r" >&2; printf "%s\n" "$r" | awk -F, "NR > 1 { s += \$2 } END { print s + 0 }"; }
+		lower() { a=$(measure); b=$(measure); [ "$a" -le "$b" ] && echo "$a" || echo "$b"; }
+		settle
+		rows >/dev/null
 		on=$(lower)
+		w profile hook --all --spotlight >&2
 		w plugin deactivate performant-visual-regression-testing $net --quiet
-		queries >/dev/null
+		settle
+		rows >/dev/null
 		off=$(lower)
+		w profile hook --all --spotlight >&2
 		echo "front-end queries: active $on, inactive $off"
 		[ "$on" -le "$off" ]'
 	line="$(grep -m1 '^front-end queries:' "$LOGS/budget.log" || tail -n1 "$LOGS/budget.log")"
