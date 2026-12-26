@@ -27,15 +27,18 @@ final class Cli {
 	}
 
 	/**
-	 * Manage watched pages: list, add <url>, remove <id>.
+	 * Manage watched pages: list, add <url>, remove <id>, widths <id> <list|site>.
 	 *
 	 * ## OPTIONS
 	 *
 	 * <action>
-	 * : list, add or remove.
+	 * : list, add, remove or widths.
 	 *
 	 * [<value>]
-	 * : The address (add) or id (remove).
+	 * : The address (add), or the id (remove and widths).
+	 *
+	 * [<list>]
+	 * : widths only: comma list of desktop, tablet and phone, or site.
 	 *
 	 * [--format=<format>]
 	 * : table, json or csv (list only).
@@ -52,13 +55,15 @@ final class Cli {
 			$result = $this->pages_add( $value );
 		} elseif ( 'remove' === $action ) {
 			$result = $this->pages_remove( $value );
+		} elseif ( 'widths' === $action ) {
+			$result = $this->pages_widths( $value, (string) ( $args[2] ?? '' ) );
 		} else {
 			$result = array(
 				'code'  => 2,
-				'lines' => array( 'Use: pages list, pages add <url> or pages remove <id>.' ),
+				'lines' => array( 'Use: pages list, pages add <url>, pages remove <id> or pages widths <id> <list|site>.' ),
 			);
 		}
-		$this->finish( $result, array( 'id', 'url', 'post_id', 'ignored', 'before_taken' ), (string) ( $assoc['format'] ?? 'table' ) );
+		$this->finish( $result, array( 'id', 'url', 'post_id', 'ignored', 'before_taken', 'widths' ), (string) ( $assoc['format'] ?? 'table' ) );
 	}
 
 	/**
@@ -114,6 +119,7 @@ final class Cli {
 				'post_id'      => (int) ( $page['post_id'] ?? 0 ),
 				'ignored'      => count( Pages::ignore_list( $page ) ),
 				'before_taken' => $firsts[ $id ] ?? '',
+				'widths'       => $this->widths_text( $page ),
 			);
 		}
 		return array(
@@ -164,6 +170,70 @@ final class Cli {
 		}
 		/* translators: %d: the page id. */
 		return $this->done( sprintf( __( 'Removed page %d.', 'performant-visual-regression-testing' ), $number ) );
+	}
+
+	/**
+	 * `pages widths <id> <list|site>` (F9). `site` takes the page back to the site's widths.
+	 *
+	 * @param string $id   The page id.
+	 * @param string $spec A comma list of width names, or `site`.
+	 * @return array{code: int, lines: list<string>}
+	 */
+	public function pages_widths( string $id, string $spec ): array {
+		$fail = $this->start( 'table' ) ?? $this->busy();
+		if ( null !== $fail ) {
+			return $fail;
+		}
+		$names = $this->width_names( $spec );
+		if ( $names instanceof WP_Error ) {
+			return $this->failed( $names, 2 );
+		}
+		$saved = Pages::set_widths( (int) $id, $names );
+		if ( $saved instanceof WP_Error ) {
+			return $this->failed( $saved, 2 );
+		}
+		/* translators: 1: the page id, 2: the widths the page uses: site, or a comma list. */
+		return $this->done( sprintf( __( 'Success: page %1$d uses %2$s.', 'performant-visual-regression-testing' ), (int) $saved['id'], $this->widths_text( $saved ) ) );
+	}
+
+	/**
+	 * The width names in a `<list>` argument, or null for `site`.
+	 *
+	 * @param string $spec The argument.
+	 * @return string[]|null|WP_Error
+	 */
+	private function width_names( string $spec ) {
+		if ( 'site' === $spec ) {
+			return null;
+		}
+		$names = array_values(
+			array_filter(
+				array_map( 'trim', explode( ',', $spec ) ),
+				static function ( string $name ): bool {
+					return '' !== $name;
+				}
+			)
+		);
+		foreach ( $names as $name ) {
+			if ( ! in_array( $name, Widths::ALL, true ) ) {
+				/* translators: %s: the width name asked for. */
+				return new WP_Error( 'perfvrt_bad_width', sprintf( __( 'Unknown width: %s.', 'performant-visual-regression-testing' ), $name ) );
+			}
+		}
+		if ( array() === $names ) {
+			return new WP_Error( 'perfvrt_bad_width', __( 'Give at least one width (desktop, tablet or phone), or site.', 'performant-visual-regression-testing' ) );
+		}
+		return $names;
+	}
+
+	/**
+	 * A page's widths as the list shows them: `site`, or its own list as a comma list in ALL order.
+	 *
+	 * @param array<string, mixed> $page The page record.
+	 */
+	private function widths_text( array $page ): string {
+		$own = Widths::own( $page );
+		return array() === $own ? 'site' : implode( ',', $own );
 	}
 
 	/**
