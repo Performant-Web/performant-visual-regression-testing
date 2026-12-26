@@ -90,7 +90,8 @@ test.describe( 'A tablet width', () => {
 
 /** Click a box and wait until the settings save it triggers has answered 200. */
 async function saveBox( page: Page, change: () => Promise< void > ): Promise< void > {
-	const saved = page.waitForResponse( ( r ) => r.url().includes( 'performant-vrt/v1/settings' ) && r.status() === 200 );
+	// Only the POST that saves the box: a GET on the same route must not resolve the wait early.
+	const saved = page.waitForResponse( ( r ) => r.url().includes( 'performant-vrt/v1/settings' ) && r.request().method() === 'POST' && r.status() === 200 );
 	await change();
 	await saved;
 }
