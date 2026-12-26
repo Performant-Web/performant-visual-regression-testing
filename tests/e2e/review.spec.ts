@@ -24,10 +24,10 @@ async function outlinePixels( canvas: Locator ): Promise<number> {
 test.describe( 'Result view', () => {
 	test.beforeEach( () => {
 		lab( 'on' );
-		wpCli( 'eval \'delete_option( "perfvrt_run" );\'' );
+		wpCli( 'eval \'delete_option( "perfvrt_run" ); delete_option( "perfvrt_settings" );\'' );
 	} );
 	test.afterEach( () => {
-		wpCli( 'eval \'delete_option( "perfvrt_run" );\'' );
+		wpCli( 'eval \'delete_option( "perfvrt_run" ); delete_option( "perfvrt_settings" );\'' );
 		lab( 'off' );
 	} );
 

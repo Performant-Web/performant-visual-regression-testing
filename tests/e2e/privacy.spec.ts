@@ -37,10 +37,10 @@ test.describe( 'Privacy: the whole flow stays on the site (P2)', () => {
 		wpCli( 'option update show_avatars 0' );
 		lab( 'on' );
 		outboundLogger( 'on' );
-		wpCli( 'eval \'delete_option( "perfvrt_run" );\'' );
+		wpCli( 'eval \'delete_option( "perfvrt_run" ); delete_option( "perfvrt_settings" );\'' );
 	} );
 	test.afterEach( () => {
-		wpCli( 'eval \'delete_option( "perfvrt_run" );\'' );
+		wpCli( 'eval \'delete_option( "perfvrt_run" ); delete_option( "perfvrt_settings" );\'' );
 		outboundLogger( 'off' );
 		lab( 'off' );
 		wpCli( `option update show_avatars ${ /^[01]?$/.test( avatars ) ? avatars || '0' : '1' }` );
