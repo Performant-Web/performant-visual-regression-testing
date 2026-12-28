@@ -2,18 +2,27 @@ import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import type { Request } from '@playwright/test';
 import { OUR_SCREEN } from './utils/main-flow';
 import { lab, setBreak } from './utils/lab';
-import { outboundLogger, outboundRequests, wpCli } from './utils/debug-log';
+import { outboundLogger, outboundRequests as loggedRequests, wpCli } from './utils/debug-log';
+import type { OutboundRequest } from './utils/debug-log';
 
 // SPEC §3 P2, §6 Must never 1, §12 row P2: during a whole Before, check, Ignore and Accept, with
 // `/lab-away/` (302 to https://elsewhere.invalid/) watched, every request the browser makes stays
 // on the dashboard's origin, nothing asks for elsewhere.invalid, the watched pages are only read
 // (GET), every write goes to our REST routes or WordPress's own admin-ajax, and the site's PHP
-// makes no HTTP request (tests/e2e/fixtures/outbound-logger.php notes every pre_http_request).
+// makes no HTTP request of ours (tests/e2e/fixtures/outbound-logger.php notes every pre_http_request):
+// none to another host, none from our files. WordPress's own loopbacks to the site (WP-Cron's spawn,
+// Action Scheduler's async runner) stay on the site and are not ours, so they are not counted.
 const NS = '\\Performant\\VisualRegression';
 const WATCHED = [ '/lab-stable/', '/lab-shaky/', '/lab-break/', '/lab-away/' ];
 const AWAY = 'elsewhere.invalid';
+const OURS = 'plugins/performant-visual-regression-testing/';
 
 type Logged = { method: string; url: string; frame: string; hop: boolean };
+
+/** The PHP requests since the last read that leave the site, or that one of our files made (loopbacks by core and other plugins are not ours). */
+function outboundRequests(): OutboundRequest[] {
+	return loggedRequests().filter( ( r ) => ! r.loopback || r.callers.some( ( file ) => file.startsWith( OURS ) ) );
+}
 
 /** `fetch( url, { redirect: 'manual' } )` makes Chromium report the redirect's target as a request that is never sent. */
 function isHop( request: Request ): boolean {
