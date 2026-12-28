@@ -11,6 +11,7 @@ use Performant\VisualRegression\Lifecycle;
 use Performant\VisualRegression\Pages;
 use Performant\VisualRegression\Runs;
 use Performant\VisualRegression\Widths;
+use WP_Error;
 use WP_REST_Request;
 use WP_REST_Server;
 use WP_UnitTestCase;
@@ -50,6 +51,7 @@ class RestTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
+		unset( $GLOBALS['wp_rest_auth_cookie'], $_SERVER['HTTP_X_WP_NONCE'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 		$this->drop_table();
 		add_filter( 'query', array( $this, '_create_temporary_tables' ) );
 		add_filter( 'query', array( $this, '_drop_temporary_tables' ) );
@@ -124,16 +126,54 @@ class RestTest extends WP_UnitTestCase {
 			),
 			array( 'POST', "/runs/{$run}/finish", array() ),
 			array( 'POST', '/runs/cancel', array() ),
+			array( 'POST', '/results/accept', array( 'pages' => 'all' ) ),
+			array( 'POST', '/pages/1/widths', array( 'widths' => null ) ),
+			array( 'POST', '/pages/1/ignores', array( 'key' => 'k' ) ),
+			array( 'DELETE', '/pages/1/ignores', array( 'key' => 'k' ) ),
+			array( 'POST', '/settings', array( 'keep_data' => true ) ),
 		);
 	}
 
 	public function test_logged_out_and_subscriber_are_refused(): void {
 		foreach ( $this->routes() as $route ) {
+			$before = array( get_option( 'perfvrt_pages' ), get_option( 'perfvrt_settings' ) );
 			wp_set_current_user( 0 );
 			$this->assertSame( 401, $this->call( ...$route )->get_status(), $route[1] );
 			wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 			$this->assertSame( 403, $this->call( ...$route )->get_status(), $route[1] );
+			$this->assertSame( $before, array( get_option( 'perfvrt_pages' ), get_option( 'perfvrt_settings' ) ), $route[1] );
 		}
+	}
+
+	/**
+	 * Cookie authentication (the REST nonce) guards every route: core's rest_cookie_check_errors()
+	 * is what checks X-WP-Nonce, so these run it directly, as WP_REST_Server does on a real request.
+	 */
+	public function test_cookie_auth_needs_a_valid_nonce(): void {
+		$GLOBALS['wp_rest_auth_cookie'] = true; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- core global that core checks.
+		foreach ( $this->routes() as $route ) {
+			wp_set_current_user( $this->admin );
+			rest_cookie_check_errors( null ); // No nonce: core treats the request as anonymous.
+			$this->assertSame( 0, get_current_user_id(), $route[1] );
+			$this->assertSame( 401, $this->call( ...$route )->get_status(), $route[1] );
+		}
+
+		wp_set_current_user( $this->admin );
+		$_SERVER['HTTP_X_WP_NONCE'] = 'not-a-nonce'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$error                      = rest_cookie_check_errors( null );
+		$this->assertInstanceOf( WP_Error::class, $error );
+		$this->assertSame( 'rest_cookie_invalid_nonce', $error->get_error_code() );
+		$this->assertSame( 403, $error->get_error_data()['status'] );
+
+		wp_set_current_user( $this->admin );
+		$_SERVER['HTTP_X_WP_NONCE'] = wp_create_nonce( 'wp_rest' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		rest_cookie_check_errors( null );
+		$this->assertSame( $this->admin, get_current_user_id() );
+		$this->assertSame( 200, $this->call( 'GET', '/pages' )->get_status() );
+		$this->assertSame( 200, $this->call( 'GET', '/results' )->get_status() );
+		$this->assertSame( 200, $this->call( 'GET', '/suggestions' )->get_status() );
+		// No result exists yet: 404 means the permission passed and the handler said so.
+		$this->assertSame( 404, $this->call( 'GET', '/results/1/desktop' )->get_status() );
 	}
 
 	public function test_capability_filter(): void {
