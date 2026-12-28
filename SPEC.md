@@ -621,6 +621,7 @@ Edge cases to test: a page set to a width list while the site's box for that wid
 - **Deactivate:** cancels an active run (its staged rows are discarded, as for any unfinished run) and keeps everything else. There is no scheduled work to stop.
 - **Uninstall:** drops the table and deletes every option and the event log. With "Keep data" ticked, the rows of §9 marked "unless Keep data" stay.
 - **Multisite:** as §11; uninstall walks the sites 100 at a time.
+- **Rollback:** how to go back to an earlier zip, and what deactivate and delete leave behind, is in `docs/ROLLBACK.md`; it is checked against this section and `uninstall.php`.
 
 **v0.2 additions to §14.** *Upgrade:* v0.2 adds no migration and does not change `perfvrt_db_version`: every new stored key means the v0.1 behaviour when it is absent. *Uninstall:* the same options and the table; `tablet` and `widths` live inside options that are already removed. *Deactivate:* unchanged.
 
