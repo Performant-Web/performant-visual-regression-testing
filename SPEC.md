@@ -546,6 +546,8 @@ While a run is active, every route that changes something other than the run its
 
 ## 12. Tests that prove it
 
+**The large fixture.** `tests/fixtures/large/seed.php` seeds 10,000 published posts and 500 published pages (the only rows this plugin reads beyond its own option and table; products, orders, cron events, Action Scheduler rows and links do not apply). `tests/phpunit/LargeFixtureTest.php` seeds it and asserts the §10 query budgets for `GET /suggestions`, the screen and a front-end post; time is written to STDERR as `large-fixture: suggestions <ms> ms, screen <ms> ms` and never asserted. It runs in `bin/check` (every PR gate and the nightly). WP-CLI: `wp eval-file tests/fixtures/large/seed.php`.
+
 **The visual lab.** A dev-only mu-plugin and fixture (`tests/fixtures/visual-lab`) on the dev site; CI never contacts another host. It serves fixed pages built from plain HTML and one lab stylesheet, with a lab font file and fixed sizes so every number below is exact. Every lab page is at least 1,200 pixels high at both widths, so its `docH` is its real height and not the frame's 800:
 
 | Lab page | What it is |
