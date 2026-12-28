@@ -35,6 +35,9 @@ compose.yaml
 bin
 docker
 .check-logs
+# Developer notes and the security policy: for the repo, not for the zip (release gate, #186).
+docs/release-read.md
+SECURITY.md
 
 # The developer run checks out the factory and writes sandbox stubs next to the plugin;
 # Plugin Check builds the dist from the live checkout (Fable as Developer, 12-14).

@@ -196,7 +196,7 @@ final class CaptureStore {
 		global $wpdb;
 
 		$table = Lifecycle::table();
-		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$table}` WHERE page_id = %d AND width = %s AND kind = %s", $page_id, $width, $kind ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table name.
+		$row   = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE page_id = %d AND width = %s AND kind = %s', $table, $page_id, $width, $kind ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table; its name is bound with %i.
 		return is_array( $row ) ? $row : null;
 	}
 
@@ -210,7 +210,7 @@ final class CaptureStore {
 		global $wpdb;
 
 		$table = Lifecycle::table();
-		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `{$table}` WHERE page_id = %d AND kind IN ('before','check')", $page_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table name.
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE page_id = %d AND kind IN ('before','check')", $table, $page_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table; its name is bound with %i.
 		$out   = array();
 		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
 			$out[ $row['kind'] ][ $row['width'] ] = $row;
@@ -285,7 +285,7 @@ final class CaptureStore {
 		global $wpdb;
 
 		$table = Lifecycle::table();
-		$ids   = $wpdb->get_col( "SELECT DISTINCT run_id FROM `{$table}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table name.
+		$ids   = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT run_id FROM %i', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table; its name is bound with %i.
 		return is_array( $ids ) ? array_map( 'strval', $ids ) : array();
 	}
 
