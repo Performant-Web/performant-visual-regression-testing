@@ -113,6 +113,7 @@ During a check, your own browser loads your site's own pages, as a logged-out vi
 == Changelog ==
 
 = Unreleased =
+* Changed: the download leaves out the security policy and the developer release notes.
 * New: a tablet width (768 pixels), off until you tick it at the foot of the screen.
 * New: choose the widths each page is checked at, on the Pages tab, or with `wp performant-vrt pages widths <id> <list|site>`. `pages list` shows them in a `widths` column.
 * New: Suggest pages, on the Pages tab, offers up to 10 public pages of your site that are not watched yet. Nothing is added until you press Add.

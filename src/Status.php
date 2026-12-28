@@ -218,7 +218,7 @@ final class Status {
 		global $wpdb;
 		$table = Lifecycle::table();
 		$show  = $wpdb->suppress_errors( true );
-		$stats = $wpdb->get_row( "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(data)),0)+COALESCE(SUM(LENGTH(skip)),0)+COALESCE(SUM(LENGTH(diff)),0) AS bytes FROM `{$table}`", ARRAY_N ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table; one read.
+		$stats = $wpdb->get_row( $wpdb->prepare( 'SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(data)),0)+COALESCE(SUM(LENGTH(skip)),0)+COALESCE(SUM(LENGTH(diff)),0) AS bytes FROM %i', $table ), ARRAY_N ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table; one read, the name escaped by %i.
 		$wpdb->suppress_errors( $show );
 		if ( ! is_array( $stats ) ) {
 			$state = get_option( 'perfvrt_state', array() );
