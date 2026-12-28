@@ -23,7 +23,7 @@ An update to a plugin, a theme or WordPress can change how a page looks without 
 4. Read the list of what changed on each page, in plain words, beside a drawing of the page before and now, with the updates made in between: the plugins, theme and WordPress versions that changed.
 5. Ignore a part that changes for good reasons, or accept the check as the new Before.
 
-You can watch up to 10 pages of your site, the home page first. Each one is checked at a desktop width and at a phone width. A tablet width can be switched on at the foot of the screen, and a page can use its own widths. Parts that change by themselves, such as a clock or a rotating banner, are found when the Before is taken and left out. New script errors and files that failed to load are listed with the differences.
+You can watch up to 10 pages of your site, the home page first. Each one is checked at a desktop width and at a phone width. A tablet width can be switched on at the foot of the screen, and a page can use its own widths. The Pages tab can suggest pages from your site's own content (the posts page, the pages in the first menu, and the newest published pages and posts); nothing is added until you press Add. Parts that change by themselves, such as a clock or a rotating banner, are found when the Before is taken and left out. New script errors and files that failed to load are listed with the differences.
 
 No account, no key, no outside service. The plugin's own code makes no request to anywhere, and nothing leaves your site.
 
@@ -34,7 +34,8 @@ No account, no key, no outside service. The plugin's own code makes no request t
 * No email alerts.
 * No pages behind a login. Every page is loaded as a logged-out visitor would see it.
 * No clicking through flows such as a checkout. The check only loads pages.
-* No history beyond the last check. Only the Before and the last check are kept.
+* No history of results. For each page and width only the Before and the last check are kept. The run log keeps a count per run for 30 days, with no addresses or page text.
+* No pages on other sites. Only addresses on this site can be watched.
 
 = Known limits =
 
@@ -53,6 +54,10 @@ Open Tools → Visual Regression Testing, open Diagnostics for support, press Co
 = Framing blocked =
 
 This site tells browsers not to show its pages in a frame, so they can't be checked here. A security plugin or the server sets that header; the values SAMEORIGIN and frame-ancestors 'self' allow the check.
+
+= What happens when I deactivate or delete the plugin? =
+
+Deactivating cancels a run that is in progress and keeps everything else: the watched pages, the Before, the last check and the settings. Deleting the plugin removes its table and its settings. If you tick "Keep data when the plugin is deleted" on the screen first, the watched pages, the Before, the last check and the settings are kept; the plugin's own data is removed in every case, so you can reinstall it.
 
 = No check mode =
 
@@ -93,9 +98,10 @@ No command runs a check: a check needs a browser.
 
 * Filter `perfvrt_capability`: the capability needed to use the screen and its REST routes (default `manage_options`).
 * Filter `perfvrt_max_pages`: the most pages that can be watched (default 10).
-* Filter `perfvrt_tolerance`: how many pixels a position or size may move before it counts as a change (default 2).
-* Filter `perfvrt_widths`: the desktop, tablet and phone widths in pixels (keys `desktop`, `tablet` and `phone`; default 1280, 768 and 390).
-* Filter `perfvrt_timeouts`: the seconds to wait for the first answer, the page load and the settling (keys `precheck`, `load`, `settle`; default 30, 30 and 10).
+* Filter `perfvrt_tolerance`: how many pixels a position or size may move before it counts as a change (default 2; 0 to 20).
+* Filter `perfvrt_widths`: the desktop, tablet and phone widths in pixels (keys `desktop`, `tablet` and `phone`; default 1280, 768 and 390; each 320 to 2,000).
+* Filter `perfvrt_timeouts`: the seconds to wait for the first answer, the page load and the settling (keys `precheck`, `load`, `settle`; default 30, 30 and 10; each 1 to 120).
+* Filter `perfvrt_suggestions`: the list of suggested pages, each an array with `url` and `title`; at most 10 are kept.
 * Action `perfvrt_check_finished`: runs when a check finishes, with the number of watched pages per result.
 
 == External services ==
@@ -107,11 +113,13 @@ During a check, your own browser loads your site's own pages, as a logged-out vi
 == Changelog ==
 
 = Unreleased =
-* Fix: an address with `.` or `..` segments, or percent-encoded letters, that leads to an admin, login or API page is now refused.
-* Fix: during a run the Cancel button is above the page frame, so it is on the first screen at a desktop size.
-* Fix: at a phone width the Results and Pages tables scroll inside their own box instead of making the whole screen scroll sideways.
-* Fix: "1 part" and "the page" instead of "1 parts" and "All 1 pages" in the results.
-* New: `wp performant-vrt pages widths <id> <list|site>` sets a page's widths, and `pages list` shows them in a `widths` column.
+* New: a tablet width (768 pixels), off until you tick it at the foot of the screen.
+* New: choose the widths each page is checked at, on the Pages tab, or with `wp performant-vrt pages widths <id> <list|site>`. `pages list` shows them in a `widths` column.
+* New: Suggest pages, on the Pages tab, offers up to 10 public pages of your site that are not watched yet. Nothing is added until you press Add.
+* Changed: an address that leads to an admin, login or API page is refused, including one written with `.` or `..` segments or percent-encoded letters.
+* Changed: during a run the Cancel button stays above the page frame, so it is on the first screen at a desktop size.
+* Changed: at a phone width the Results and Pages tables scroll inside their own box instead of the whole screen scrolling sideways.
+* Changed: the results say "1 part" and "the page", not "1 parts" and "All 1 pages".
 
 = 0.1.0 =
 * First release.
