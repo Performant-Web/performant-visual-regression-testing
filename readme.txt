@@ -1,4 +1,5 @@
 === Performant Visual Regression Testing ===
+Contributors: performantweb
 Tags: visual regression testing, visual regression, updates, layout, testing
 Requires at least: 6.8
 Tested up to: 7.2
